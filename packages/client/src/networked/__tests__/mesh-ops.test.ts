@@ -6,6 +6,7 @@ import {
   handleGeometryDefReceived,
   handleMeshRefReceived,
   handleMaterialDefReceived,
+  handlePBRMaterialDefReceived,
   handleTextureDefReceived,
   createTextureFromCache,
 } from '../mesh-ops.js';
@@ -32,6 +33,30 @@ vi.mock('@babylonjs/core', () => {
     dispose = vi.fn();
     constructor(name: string, _scene: any) { this.name = name; }
   }
+  class PBRMaterial {
+    name: string;
+    albedoColor: any = { r: 1, g: 1, b: 1 };
+    reflectivityColor: any = { r: 1, g: 1, b: 1 };
+    emissiveColor: any = { r: 0, g: 0, b: 0 };
+    ambientColor: any = { r: 0, g: 0, b: 0 };
+    alpha = 1;
+    metallic: number | null = null;
+    roughness: number | null = null;
+    microSurface = 0.9;
+    indexOfRefraction = 1.5;
+    directIntensity = 1;
+    environmentIntensity = 1;
+    specularIntensity = 1;
+    albedoTexture: any = null;
+    bumpTexture: any = null;
+    metallicTexture: any = null;
+    reflectivityTexture: any = null;
+    emissiveTexture: any = null;
+    ambientTexture: any = null;
+    opacityTexture: any = null;
+    dispose = vi.fn();
+    constructor(name: string, _scene: any) { this.name = name; }
+  }
   class Color3 {
     constructor(public r = 0, public g = 0, public b = 0) {}
   }
@@ -39,7 +64,7 @@ vi.mock('@babylonjs/core', () => {
     constructor(public url: string, public scene: any) {}
   }
   class Mesh {}
-  return { VertexData, StandardMaterial, Color3, Texture, Mesh };
+  return { VertexData, StandardMaterial, PBRMaterial, Color3, Texture, Mesh };
 });
 
 // --- Mocks for @rapierphysicsplugin/shared ---
@@ -50,6 +75,8 @@ vi.mock('@rapierphysicsplugin/shared', () => ({
   encodeMeshRef: vi.fn(() => new Uint8Array([2])),
   computeMaterialHash: vi.fn(() => 'mat-hash-1'),
   encodeMaterialDef: vi.fn(() => new Uint8Array([3])),
+  computePBRMaterialHash: vi.fn(() => 'pbr-hash-1'),
+  encodePBRMaterialDef: vi.fn(() => new Uint8Array([5])),
   computeTextureHash: vi.fn(() => 'tex-hash-1'),
   encodeTextureDef: vi.fn(() => new Uint8Array([4])),
 }));
@@ -60,6 +87,8 @@ import {
   encodeMeshRef,
   computeMaterialHash,
   encodeMaterialDef,
+  computePBRMaterialHash,
+  encodePBRMaterialDef,
   computeTextureHash,
   encodeTextureDef,
 } from '@rapierphysicsplugin/shared';
@@ -72,6 +101,7 @@ function makeState(overrides: Partial<NetworkedPluginState> = {}): NetworkedPlug
       sendGeometryDef: vi.fn(),
       sendMeshRef: vi.fn(),
       sendMaterialDef: vi.fn(),
+      sendPBRMaterialDef: vi.fn(),
       sendTextureDef: vi.fn(),
     } as any,
     scene: { name: 'mock-scene' } as any,
@@ -461,6 +491,97 @@ describe('mesh-ops', () => {
       } finally {
         globalThis.URL.createObjectURL = orig;
       }
+    });
+  });
+
+  describe('sendMeshBinaryForBody with PBR material', () => {
+    it('sends PBR material def when material is PBRMaterial instance', async () => {
+      const { PBRMaterial } = await import('@babylonjs/core');
+      const pbrMat = new PBRMaterial('test', {} as any);
+      pbrMat.albedoColor = { r: 0.8, g: 0.2, b: 0.1 } as any;
+      pbrMat.metallic = 0.7;
+      pbrMat.roughness = 0.3;
+
+      const mesh = makeMockMesh({ material: pbrMat });
+      const body = makeMockBody(mesh);
+      const state = makeState();
+
+      sendMeshBinaryForBody(state, body, 'body-pbr');
+
+      expect(computePBRMaterialHash).toHaveBeenCalled();
+      expect(encodePBRMaterialDef).toHaveBeenCalled();
+      expect(state.syncClient.sendPBRMaterialDef).toHaveBeenCalled();
+      expect(state.sentMaterialHashes.has('pbr-hash-1')).toBe(true);
+      expect(encodeMeshRef).toHaveBeenCalledWith('body-pbr', 'geom-hash-1', 'pbr-hash-1');
+    });
+
+    it('does not re-send PBR material if hash already sent', async () => {
+      const { PBRMaterial } = await import('@babylonjs/core');
+      const pbrMat = new PBRMaterial('test', {} as any);
+
+      const mesh = makeMockMesh({ material: pbrMat });
+      const body = makeMockBody(mesh);
+      const state = makeState();
+      state.sentMaterialHashes.add('pbr-hash-1');
+
+      sendMeshBinaryForBody(state, body, 'body-pbr');
+
+      expect(state.syncClient.sendPBRMaterialDef).not.toHaveBeenCalled();
+      expect(state.syncClient.sendMeshRef).toHaveBeenCalled();
+    });
+  });
+
+  describe('handlePBRMaterialDefReceived', () => {
+    it('caches PBR material and marks hash as sent', () => {
+      const state = makeState();
+      const data = {
+        hash: 'pbr-1',
+        albedoColor: { r: 1, g: 0, b: 0 },
+        metallic: 0.5,
+        roughness: 0.3,
+      } as any;
+
+      handlePBRMaterialDefReceived(state, data);
+
+      expect(state.materialCache.get('pbr-1')).toBe(data);
+      expect(state.sentMaterialHashes.has('pbr-1')).toBe(true);
+    });
+  });
+
+  describe('handleMeshRefReceived with PBR cache entry', () => {
+    it('creates PBRMaterial when cache entry has metallic property', () => {
+      const mockMesh = { geometry: true, material: null as any };
+      const body = makeMockBody(mockMesh);
+      const state = makeState();
+      state.idToBody.set('b1', body);
+      state.geometryCache.set('g1', {
+        hash: 'g1',
+        positions: new Float32Array([0, 1, 2]),
+        indices: new Uint32Array([0, 1, 2]),
+      } as any);
+      state.materialCache.set('pbr-1', {
+        hash: 'pbr-1',
+        albedoColor: { r: 0.8, g: 0.2, b: 0.1 },
+        reflectivityColor: { r: 1, g: 1, b: 1 },
+        emissiveColor: { r: 0, g: 0, b: 0 },
+        ambientColor: { r: 0, g: 0, b: 0 },
+        alpha: 1,
+        metallic: 0.7,
+        roughness: 0.3,
+        microSurface: 0.9,
+        indexOfRefraction: 1.5,
+        directIntensity: 1,
+        environmentIntensity: 1,
+        specularIntensity: 1,
+      } as any);
+
+      handleMeshRefReceived(state, { bodyId: 'b1', geometryHash: 'g1', materialHash: 'pbr-1' } as any);
+
+      const mat = mockMesh.material;
+      expect(mat).not.toBeNull();
+      expect(mat.albedoColor.r).toBe(0.8);
+      expect(mat.metallic).toBe(0.7);
+      expect(mat.roughness).toBe(0.3);
     });
   });
 });

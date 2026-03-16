@@ -15,10 +15,12 @@ import {
   OPCODE_MESH_REF,
   OPCODE_MATERIAL_DEF,
   OPCODE_TEXTURE_DEF,
+  OPCODE_PBR_MATERIAL_DEF,
   decodeGeometryDef,
   decodeMeshRef,
   decodeMaterialDef,
   decodeTextureDef,
+  decodePBRMaterialDef,
 } from '@rapierphysicsplugin/shared';
 import type { ClockSyncClient } from './clock-sync.js';
 import type { StateReconciler } from './state-reconciler.js';
@@ -69,6 +71,12 @@ export function dispatchBinaryMessage(buf: Uint8Array, ctx: MessageHandlerContex
   if (buf[0] === OPCODE_MATERIAL_DEF) {
     const decoded = decodeMaterialDef(buf);
     for (const cb of ctx.callbacks.materialDef) cb(decoded);
+    return;
+  }
+
+  if (buf[0] === OPCODE_PBR_MATERIAL_DEF) {
+    const decoded = decodePBRMaterialDef(buf);
+    for (const cb of ctx.callbacks.pbrMaterialDef) cb(decoded);
     return;
   }
 

@@ -19,6 +19,7 @@ import type {
   MotionType,
   GeometryDefData,
   MaterialDefData,
+  PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from '../rapier/types.js';
@@ -134,7 +135,7 @@ export interface NetworkedPluginState extends RapierPluginState {
   remoteBodies: Set<string>;
   geometryCache: Map<string, GeometryDefData>;
   sentGeometryHashes: Set<string>;
-  materialCache: Map<string, MaterialDefData>;
+  materialCache: Map<string, MaterialDefData | PBRMaterialDefData>;
   textureCache: Map<string, TextureDefData>;
   sentMaterialHashes: Set<string>;
   sentTextureHashes: Set<string>;

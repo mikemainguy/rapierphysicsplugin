@@ -152,9 +152,66 @@
     #charButton:hover {
       background: #00796b;
     }
+    #engineSelector {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    #engineSelector .card {
+      background: #1e1e2e;
+      color: #fff;
+      padding: 28px 36px;
+      border-radius: 12px;
+      font-family: sans-serif;
+      min-width: 260px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    }
+    #engineSelector h2 {
+      margin: 0 0 18px;
+      font-size: 20px;
+      text-align: center;
+    }
+    #engineSelector label {
+      display: block;
+      padding: 8px 0;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    #engineSelector input[type="radio"] {
+      margin-right: 8px;
+    }
+    #launchButton {
+      display: block;
+      width: 100%;
+      margin-top: 18px;
+      padding: 10px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      background: #2196f3;
+      color: #fff;
+    }
+    #launchButton:hover {
+      background: #1976d2;
+    }
   </style>
 </head>
 <body>
+  <div id="engineSelector">
+    <div class="card">
+      <h2>Select Physics Engine</h2>
+      <label><input type="radio" name="engine" value="rapier-local" checked> Rapier (local)</label>
+      <label><input type="radio" name="engine" value="rapier-networked"> Rapier (networked)</label>
+      <label><input type="radio" name="engine" value="havok"> Havok (local)</label>
+      <button id="launchButton">Launch</button>
+    </div>
+  </div>
   <canvas id="renderCanvas"></canvas>
   <div id="debug">Connecting...</div>
   <button id="simButton">Start</button>

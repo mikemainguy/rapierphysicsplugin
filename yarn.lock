@@ -57,6 +57,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@babylonjs/havok@npm:^1.3.0":
+  version: 1.3.11
+  resolution: "@babylonjs/havok@npm:1.3.11"
+  dependencies:
+    "@types/emscripten": "npm:^1.39.6"
+  checksum: 10c0/2717287fd4b11742585930619c272d460b427808296c1178f29f19591f5a1d1c45f5f3793ad32155062f9c47bef5ea27c0a241e1b643f770c839e860b152d705
+  languageName: node
+  linkType: hard
+
 "@babylonjs/inspector@npm:^8.54.1":
   version: 8.54.1
   resolution: "@babylonjs/inspector@npm:8.54.1"
@@ -873,7 +882,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rapierphysicsplugin/cli@workspace:packages/cli":
+"@rapierphysicsplugin/cli@npm:1.0.17, @rapierphysicsplugin/cli@workspace:packages/cli":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/cli@workspace:packages/cli"
   dependencies:
@@ -886,13 +895,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@rapierphysicsplugin/client@npm:1.0.13, @rapierphysicsplugin/client@workspace:packages/client":
+"@rapierphysicsplugin/client@npm:1.0.17, @rapierphysicsplugin/client@workspace:packages/client":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/client@workspace:packages/client"
   dependencies:
     "@babylonjs/core": "npm:^8.0.0"
     "@dimforge/rapier3d-compat": "npm:^0.19.0"
-    "@rapierphysicsplugin/shared": "npm:1.0.13"
+    "@rapierphysicsplugin/shared": "npm:1.0.17"
     typescript: "npm:^5.4.0"
   peerDependencies:
     "@babylonjs/core": ">=8.0.0"
@@ -904,12 +913,13 @@ __metadata:
   resolution: "@rapierphysicsplugin/demo@workspace:packages/demo"
   dependencies:
     "@babylonjs/core": "npm:^8.0.0"
+    "@babylonjs/havok": "npm:^1.3.0"
     "@babylonjs/inspector": "npm:^8.54.1"
     "@dimforge/rapier3d-compat": "npm:^0.19.0"
     "@dimforge/rapier3d-simd-compat": "npm:^0.19.0"
-    "@rapierphysicsplugin/client": "npm:1.0.13"
-    "@rapierphysicsplugin/server": "npm:1.0.13"
-    "@rapierphysicsplugin/shared": "npm:1.0.13"
+    "@rapierphysicsplugin/client": "npm:1.0.17"
+    "@rapierphysicsplugin/server": "npm:1.0.17"
+    "@rapierphysicsplugin/shared": "npm:1.0.17"
     typescript: "npm:^5.4.0"
     vite: "npm:^6.0.0"
   dependenciesMeta:
@@ -918,13 +928,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@rapierphysicsplugin/server@npm:1.0.13, @rapierphysicsplugin/server@workspace:packages/server":
+"@rapierphysicsplugin/server@npm:1.0.17, @rapierphysicsplugin/server@workspace:packages/server":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/server@workspace:packages/server"
   dependencies:
     "@dimforge/rapier3d-compat": "npm:^0.19.0"
     "@dimforge/rapier3d-simd-compat": "npm:^0.19.0"
-    "@rapierphysicsplugin/shared": "npm:1.0.13"
+    "@rapierphysicsplugin/shared": "npm:1.0.17"
     "@types/ws": "npm:^8.5.10"
     ts-node: "npm:^10.9.0"
     typescript: "npm:^5.4.0"
@@ -935,7 +945,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@rapierphysicsplugin/shared@npm:1.0.13, @rapierphysicsplugin/shared@workspace:packages/shared":
+"@rapierphysicsplugin/shared@npm:1.0.17, @rapierphysicsplugin/shared@workspace:packages/shared":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/shared@workspace:packages/shared"
   dependencies:
@@ -1166,6 +1176,13 @@ __metadata:
   version: 4.0.2
   resolution: "@types/deep-eql@npm:4.0.2"
   checksum: 10c0/bf3f811843117900d7084b9d0c852da9a044d12eb40e6de73b552598a6843c21291a8a381b0532644574beecd5e3491c5ff3a0365ab86b15d59862c025384844
+  languageName: node
+  linkType: hard
+
+"@types/emscripten@npm:^1.39.6":
+  version: 1.41.5
+  resolution: "@types/emscripten@npm:1.41.5"
+  checksum: 10c0/ae816da716f896434e59df7a71b67c71ae7e85ca067a32aef1616572fc4757459515d42ade6f5b8fd8d69733a9dbd0cf23010fec5b2f41ce52c09501aa350e45
   languageName: node
   linkType: hard
 
@@ -2487,6 +2504,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "rapierphysicsplugin@workspace:."
   dependencies:
+    "@rapierphysicsplugin/cli": "npm:1.0.17"
+    "@rapierphysicsplugin/client": "npm:1.0.17"
+    "@rapierphysicsplugin/server": "npm:1.0.17"
+    "@rapierphysicsplugin/shared": "npm:1.0.17"
     "@vitest/coverage-v8": "npm:^3.0.0"
     typescript: "npm:^5.4.0"
     vitest: "npm:^3.0.0"

@@ -33,6 +33,7 @@ import type {
   GeometryDefCallback,
   MeshRefCallback,
   MaterialDefCallback,
+  PBRMaterialDefCallback,
   TextureDefCallback,
 } from './sync-callbacks.js';
 import { dispatchBinaryMessage } from './sync-message-handler.js';
@@ -252,6 +253,7 @@ export class PhysicsSyncClient {
   onGeometryDef(callback: GeometryDefCallback): void { this.callbacks.onGeometryDef(callback); }
   onMeshRef(callback: MeshRefCallback): void { this.callbacks.onMeshRef(callback); }
   onMaterialDef(callback: MaterialDefCallback): void { this.callbacks.onMaterialDef(callback); }
+  onPBRMaterialDef(callback: PBRMaterialDefCallback): void { this.callbacks.onPBRMaterialDef(callback); }
   onTextureDef(callback: TextureDefCallback): void { this.callbacks.onTextureDef(callback); }
 
   // --- Binary send methods ---
@@ -264,6 +266,8 @@ export class PhysicsSyncClient {
   sendMeshRef(encoded: Uint8Array): void { this.sendRaw(encoded); }
   /** Send pre-encoded MATERIAL_DEF directly over the WebSocket. */
   sendMaterialDef(encoded: Uint8Array): void { this.sendRaw(encoded); }
+  /** Send pre-encoded PBR_MATERIAL_DEF directly over the WebSocket. */
+  sendPBRMaterialDef(encoded: Uint8Array): void { this.sendRaw(encoded); }
   /** Send pre-encoded TEXTURE_DEF directly over the WebSocket. */
   sendTextureDef(encoded: Uint8Array): void { this.sendRaw(encoded); }
 

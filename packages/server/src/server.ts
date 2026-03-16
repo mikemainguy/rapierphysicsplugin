@@ -11,6 +11,7 @@ import {
   OPCODE_MESH_REF,
   OPCODE_MATERIAL_DEF,
   OPCODE_TEXTURE_DEF,
+  OPCODE_PBR_MATERIAL_DEF,
 } from '@rapierphysicsplugin/shared';
 import type { ClientMessage } from '@rapierphysicsplugin/shared';
 import { RoomManager } from './room-manager.js';
@@ -100,6 +101,17 @@ export class PhysicsServer {
 
         // Intercept material def — relay/store without full decode
         if (buf[0] === OPCODE_MATERIAL_DEF) {
+          if (conn.roomId) {
+            const room = this.roomManager.getRoom(conn.roomId);
+            if (room) {
+              room.relayMaterialDef(conn.id, buf);
+            }
+          }
+          return;
+        }
+
+        // Intercept PBR material def — reuses relayMaterialDef (same header layout, "pbr-" hash prefix avoids collisions)
+        if (buf[0] === OPCODE_PBR_MATERIAL_DEF) {
           if (conn.roomId) {
             const room = this.roomManager.getRoom(conn.roomId);
             if (room) {

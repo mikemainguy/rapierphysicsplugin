@@ -2,16 +2,21 @@ import { describe, it, expect } from 'vitest';
 import {
   OPCODE_MATERIAL_DEF,
   OPCODE_TEXTURE_DEF,
+  OPCODE_PBR_MATERIAL_DEF,
   computeTextureHash,
   computeMaterialHash,
+  computePBRMaterialHash,
   encodeTextureDef,
   decodeTextureDef,
   readHashFromTextureDef,
   encodeMaterialDef,
   decodeMaterialDef,
   readHashFromMaterialDef,
+  encodePBRMaterialDef,
+  decodePBRMaterialDef,
+  readHashFromPBRMaterialDef,
 } from '../index.js';
-import type { MaterialDefData } from '../index.js';
+import type { MaterialDefData, PBRMaterialDefData } from '../index.js';
 
 // --- Test data helpers ---
 
@@ -289,5 +294,269 @@ describe('readHashFromMaterialDef', () => {
 
     const fastHash = readHashFromMaterialDef(encoded);
     expect(fastHash).toBe('mat-aabbccdd');
+  });
+});
+
+// --- PBR Material hash tests ---
+
+const defaultPBRColors = {
+  albedo: { r: 0.8, g: 0.2, b: 0.2 },
+  reflectivity: { r: 1, g: 1, b: 1 },
+  emissive: { r: 0, g: 0, b: 0 },
+  ambient: { r: 0, g: 0, b: 0 },
+};
+
+describe('computePBRMaterialHash', () => {
+  it('should return consistent hash for identical properties', () => {
+    const hash1 = computePBRMaterialHash(
+      defaultPBRColors.albedo, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, 0.5, 0.5, 0.9, 1.5, 1, 1, 1,
+    );
+    const hash2 = computePBRMaterialHash(
+      defaultPBRColors.albedo, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, 0.5, 0.5, 0.9, 1.5, 1, 1, 1,
+    );
+    expect(hash1).toBe(hash2);
+  });
+
+  it('should produce different hashes when colors differ', () => {
+    const hash1 = computePBRMaterialHash(
+      { r: 0.8, g: 0.2, b: 0.2 }, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, 0.5, 0.5, 0.9, 1.5, 1, 1, 1,
+    );
+    const hash2 = computePBRMaterialHash(
+      { r: 0.2, g: 0.8, b: 0.2 }, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, 0.5, 0.5, 0.9, 1.5, 1, 1, 1,
+    );
+    expect(hash1).not.toBe(hash2);
+  });
+
+  it('should match format "pbr-{hex8}"', () => {
+    const hash = computePBRMaterialHash(
+      defaultPBRColors.albedo, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, 0.5, 0.5, 0.9, 1.5, 1, 1, 1,
+    );
+    const match = hash.match(/^pbr-([0-9a-f]{8})$/);
+    expect(match).not.toBeNull();
+  });
+
+  it('should handle null metallic and roughness', () => {
+    const hash1 = computePBRMaterialHash(
+      defaultPBRColors.albedo, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, null, null, 0.9, 1.5, 1, 1, 1,
+    );
+    const hash2 = computePBRMaterialHash(
+      defaultPBRColors.albedo, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, null, null, 0.9, 1.5, 1, 1, 1,
+    );
+    expect(hash1).toBe(hash2);
+  });
+
+  it('should produce different hashes for null vs 0 metallic', () => {
+    const hash1 = computePBRMaterialHash(
+      defaultPBRColors.albedo, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, null, 0.5, 0.9, 1.5, 1, 1, 1,
+    );
+    const hash2 = computePBRMaterialHash(
+      defaultPBRColors.albedo, defaultPBRColors.reflectivity,
+      defaultPBRColors.emissive, defaultPBRColors.ambient,
+      1, 0, 0.5, 0.9, 1.5, 1, 1, 1,
+    );
+    expect(hash1).not.toBe(hash2);
+  });
+});
+
+// --- PBR_MATERIAL_DEF encode/decode ---
+
+describe('encodePBRMaterialDef / decodePBRMaterialDef', () => {
+  it('should round-trip without textures', () => {
+    const matDef: PBRMaterialDefData = {
+      hash: 'pbr-aabbccdd',
+      albedoColor: { r: 0.9, g: 0.2, b: 0.2 },
+      reflectivityColor: { r: 1, g: 1, b: 1 },
+      emissiveColor: { r: 0.1, g: 0.1, b: 0 },
+      ambientColor: { r: 0.05, g: 0.05, b: 0.05 },
+      alpha: 0.8,
+      metallic: 0.5,
+      roughness: 0.3,
+      microSurface: 0.9,
+      indexOfRefraction: 1.5,
+      directIntensity: 1,
+      environmentIntensity: 1,
+      specularIntensity: 1,
+    };
+
+    const encoded = encodePBRMaterialDef(matDef);
+    const decoded = decodePBRMaterialDef(encoded);
+
+    expect(decoded.hash).toBe(matDef.hash);
+    expect(decoded.albedoColor.r).toBeCloseTo(0.9, 5);
+    expect(decoded.albedoColor.g).toBeCloseTo(0.2, 5);
+    expect(decoded.albedoColor.b).toBeCloseTo(0.2, 5);
+    expect(decoded.reflectivityColor.r).toBeCloseTo(1, 5);
+    expect(decoded.emissiveColor.r).toBeCloseTo(0.1, 5);
+    expect(decoded.ambientColor.r).toBeCloseTo(0.05, 5);
+    expect(decoded.alpha).toBeCloseTo(0.8, 5);
+    expect(decoded.metallic).toBeCloseTo(0.5, 5);
+    expect(decoded.roughness).toBeCloseTo(0.3, 5);
+    expect(decoded.microSurface).toBeCloseTo(0.9, 5);
+    expect(decoded.indexOfRefraction).toBeCloseTo(1.5, 5);
+    expect(decoded.directIntensity).toBeCloseTo(1, 5);
+    expect(decoded.environmentIntensity).toBeCloseTo(1, 5);
+    expect(decoded.specularIntensity).toBeCloseTo(1, 5);
+    expect(decoded.albedoTextureHash).toBeUndefined();
+    expect(decoded.bumpTextureHash).toBeUndefined();
+    expect(decoded.metallicTextureHash).toBeUndefined();
+    expect(decoded.reflectivityTextureHash).toBeUndefined();
+    expect(decoded.emissiveTextureHash).toBeUndefined();
+    expect(decoded.ambientTextureHash).toBeUndefined();
+    expect(decoded.opacityTextureHash).toBeUndefined();
+  });
+
+  it('should round-trip with all 7 textures', () => {
+    const matDef: PBRMaterialDefData = {
+      hash: 'pbr-11223344',
+      albedoColor: { r: 1, g: 1, b: 1 },
+      reflectivityColor: { r: 0.5, g: 0.5, b: 0.5 },
+      emissiveColor: { r: 0, g: 0, b: 0 },
+      ambientColor: { r: 0, g: 0, b: 0 },
+      alpha: 1,
+      metallic: 1,
+      roughness: 0,
+      microSurface: 1,
+      indexOfRefraction: 1.5,
+      directIntensity: 1,
+      environmentIntensity: 1,
+      specularIntensity: 1,
+      albedoTextureHash: 'tex-1024-aaaaaaaa',
+      bumpTextureHash: 'tex-2048-bbbbbbbb',
+      metallicTextureHash: 'tex-512-cccccccc',
+      reflectivityTextureHash: 'tex-256-dddddddd',
+      emissiveTextureHash: 'tex-128-eeeeeeee',
+      ambientTextureHash: 'tex-64-ffffffff',
+      opacityTextureHash: 'tex-32-11111111',
+    };
+
+    const encoded = encodePBRMaterialDef(matDef);
+    const decoded = decodePBRMaterialDef(encoded);
+
+    expect(decoded.hash).toBe(matDef.hash);
+    expect(decoded.albedoTextureHash).toBe('tex-1024-aaaaaaaa');
+    expect(decoded.bumpTextureHash).toBe('tex-2048-bbbbbbbb');
+    expect(decoded.metallicTextureHash).toBe('tex-512-cccccccc');
+    expect(decoded.reflectivityTextureHash).toBe('tex-256-dddddddd');
+    expect(decoded.emissiveTextureHash).toBe('tex-128-eeeeeeee');
+    expect(decoded.ambientTextureHash).toBe('tex-64-ffffffff');
+    expect(decoded.opacityTextureHash).toBe('tex-32-11111111');
+  });
+
+  it('should round-trip with partial textures', () => {
+    const matDef: PBRMaterialDefData = {
+      hash: 'pbr-55667788',
+      albedoColor: { r: 0.5, g: 0.5, b: 0.5 },
+      reflectivityColor: { r: 0.3, g: 0.3, b: 0.3 },
+      emissiveColor: { r: 0, g: 0, b: 0 },
+      ambientColor: { r: 0, g: 0, b: 0 },
+      alpha: 1,
+      metallic: 0.8,
+      roughness: 0.2,
+      microSurface: 0.9,
+      indexOfRefraction: 1.5,
+      directIntensity: 1,
+      environmentIntensity: 1,
+      specularIntensity: 1,
+      albedoTextureHash: 'tex-1024-aaaaaaaa',
+      metallicTextureHash: 'tex-512-cccccccc',
+    };
+
+    const encoded = encodePBRMaterialDef(matDef);
+    const decoded = decodePBRMaterialDef(encoded);
+
+    expect(decoded.albedoTextureHash).toBe('tex-1024-aaaaaaaa');
+    expect(decoded.bumpTextureHash).toBeUndefined();
+    expect(decoded.metallicTextureHash).toBe('tex-512-cccccccc');
+    expect(decoded.reflectivityTextureHash).toBeUndefined();
+    expect(decoded.emissiveTextureHash).toBeUndefined();
+    expect(decoded.ambientTextureHash).toBeUndefined();
+    expect(decoded.opacityTextureHash).toBeUndefined();
+  });
+
+  it('should handle null metallic and roughness via NaN sentinel', () => {
+    const matDef: PBRMaterialDefData = {
+      hash: 'pbr-nulltest1',
+      albedoColor: { r: 1, g: 1, b: 1 },
+      reflectivityColor: { r: 1, g: 1, b: 1 },
+      emissiveColor: { r: 0, g: 0, b: 0 },
+      ambientColor: { r: 0, g: 0, b: 0 },
+      alpha: 1,
+      metallic: null,
+      roughness: null,
+      microSurface: 0.9,
+      indexOfRefraction: 1.5,
+      directIntensity: 1,
+      environmentIntensity: 1,
+      specularIntensity: 1,
+    };
+
+    const encoded = encodePBRMaterialDef(matDef);
+    const decoded = decodePBRMaterialDef(encoded);
+
+    expect(decoded.metallic).toBeNull();
+    expect(decoded.roughness).toBeNull();
+  });
+
+  it('should have correct opcode byte', () => {
+    const matDef: PBRMaterialDefData = {
+      hash: 'pbr-00000000',
+      albedoColor: { r: 0, g: 0, b: 0 },
+      reflectivityColor: { r: 0, g: 0, b: 0 },
+      emissiveColor: { r: 0, g: 0, b: 0 },
+      ambientColor: { r: 0, g: 0, b: 0 },
+      alpha: 1,
+      metallic: 0,
+      roughness: 0,
+      microSurface: 0,
+      indexOfRefraction: 1,
+      directIntensity: 1,
+      environmentIntensity: 1,
+      specularIntensity: 1,
+    };
+    const encoded = encodePBRMaterialDef(matDef);
+    expect(encoded[0]).toBe(OPCODE_PBR_MATERIAL_DEF);
+    expect(encoded[0]).toBe(0x08);
+  });
+});
+
+// --- PBR Fast header reader ---
+
+describe('readHashFromPBRMaterialDef', () => {
+  it('should read hash without full decode', () => {
+    const matDef: PBRMaterialDefData = {
+      hash: 'pbr-aabbccdd',
+      albedoColor: { r: 0.5, g: 0.5, b: 0.5 },
+      reflectivityColor: { r: 0.3, g: 0.3, b: 0.3 },
+      emissiveColor: { r: 0, g: 0, b: 0 },
+      ambientColor: { r: 0, g: 0, b: 0 },
+      alpha: 1,
+      metallic: 0.5,
+      roughness: 0.5,
+      microSurface: 0.9,
+      indexOfRefraction: 1.5,
+      directIntensity: 1,
+      environmentIntensity: 1,
+      specularIntensity: 1,
+    };
+    const encoded = encodePBRMaterialDef(matDef);
+
+    const fastHash = readHashFromPBRMaterialDef(encoded);
+    expect(fastHash).toBe('pbr-aabbccdd');
   });
 });

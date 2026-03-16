@@ -8,6 +8,7 @@ import type {
   GeometryDefData,
   MeshRefData,
   MaterialDefData,
+  PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
 
@@ -23,6 +24,7 @@ export type MeshBinaryCallback = (msg: MeshBinaryMessage) => void;
 export type GeometryDefCallback = (data: GeometryDefData) => void;
 export type MeshRefCallback = (data: MeshRefData) => void;
 export type MaterialDefCallback = (data: MaterialDefData) => void;
+export type PBRMaterialDefCallback = (data: PBRMaterialDefData) => void;
 export type TextureDefCallback = (data: TextureDefData) => void;
 
 export class SyncCallbacks {
@@ -38,6 +40,7 @@ export class SyncCallbacks {
   readonly geometryDef: GeometryDefCallback[] = [];
   readonly meshRef: MeshRefCallback[] = [];
   readonly materialDef: MaterialDefCallback[] = [];
+  readonly pbrMaterialDef: PBRMaterialDefCallback[] = [];
   readonly textureDef: TextureDefCallback[] = [];
 
   onStateUpdate(callback: StateUpdateCallback): void { this.stateUpdate.push(callback); }
@@ -52,5 +55,6 @@ export class SyncCallbacks {
   onGeometryDef(callback: GeometryDefCallback): void { this.geometryDef.push(callback); }
   onMeshRef(callback: MeshRefCallback): void { this.meshRef.push(callback); }
   onMaterialDef(callback: MaterialDefCallback): void { this.materialDef.push(callback); }
+  onPBRMaterialDef(callback: PBRMaterialDefCallback): void { this.pbrMaterialDef.push(callback); }
   onTextureDef(callback: TextureDefCallback): void { this.textureDef.push(callback); }
 }

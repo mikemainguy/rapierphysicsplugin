@@ -23,6 +23,7 @@ import type {
   PointProximityResponse,
   GeometryDefData,
   MaterialDefData,
+  PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
 import { RapierPlugin } from '../rapier/plugin.js';
@@ -51,7 +52,7 @@ export class NetworkedRapierPlugin extends RapierPlugin {
   public remoteBodies = new Set<string>();
   public geometryCache: Map<string, GeometryDefData> = new Map();
   public sentGeometryHashes: Set<string> = new Set();
-  public materialCache: Map<string, MaterialDefData> = new Map();
+  public materialCache: Map<string, MaterialDefData | PBRMaterialDefData> = new Map();
   public textureCache: Map<string, TextureDefData> = new Map();
   public sentMaterialHashes: Set<string> = new Set();
   public sentTextureHashes: Set<string> = new Set();
@@ -100,6 +101,7 @@ export class NetworkedRapierPlugin extends RapierPlugin {
     this.syncClient.onGeometryDef((data) => meshOps.handleGeometryDefReceived(this, data));
     this.syncClient.onMeshRef((data) => meshOps.handleMeshRefReceived(this, data));
     this.syncClient.onMaterialDef((data) => meshOps.handleMaterialDefReceived(this, data));
+    this.syncClient.onPBRMaterialDef((data) => meshOps.handlePBRMaterialDefReceived(this, data));
     this.syncClient.onTextureDef((data) => meshOps.handleTextureDefReceived(this, data));
     this.syncClient.onSimulationStarted((freshSnapshot) => this.handleSimulationStarted(freshSnapshot));
     this.syncClient.onCollisionEvents((events) => {

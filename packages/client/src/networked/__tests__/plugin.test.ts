@@ -135,6 +135,7 @@ describe('NetworkedRapierPlugin', () => {
       onGeometryDef: vi.fn(),
       onMeshRef: vi.fn(),
       onMaterialDef: vi.fn(),
+      onPBRMaterialDef: vi.fn(),
       onTextureDef: vi.fn(),
       onSimulationStarted: vi.fn(),
       onCollisionEvents: vi.fn(),

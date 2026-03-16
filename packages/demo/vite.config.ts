@@ -6,10 +6,10 @@ export default defineConfig({
     port: 5173,
   },
   resolve: {
-    dedupe: ['@babylonjs/core', '@dimforge/rapier3d-compat'],
+    dedupe: ['@babylonjs/core', '@dimforge/rapier3d-compat', '@babylonjs/havok'],
   },
   optimizeDeps: {
     exclude: ['@babylonjs/core'],
-    include: ['@dimforge/rapier3d-compat'],
+    include: ['@dimforge/rapier3d-compat', '@babylonjs/havok'],
   },
 });
