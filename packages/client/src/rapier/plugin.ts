@@ -32,7 +32,15 @@ import type {
   PhysicsConstraintAxis,
 } from '@babylonjs/core';
 import type { Mesh, TransformNode, Nullable } from '@babylonjs/core';
-import type { CollisionEventData } from '@rapierphysicsplugin/shared';
+import type {
+  CollisionEventData,
+  Vec3,
+  Quat,
+  ShapeDescriptor,
+  ShapeCastResponse,
+  ShapeProximityResponse,
+  PointProximityResponse,
+} from '@rapierphysicsplugin/shared';
 import type { AxisConfig, ShapeRawData } from './types.js';
 
 import { processCollisionEvents, injectCollisionEvents } from './collision-ops.js';
@@ -69,8 +77,10 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public collisionEndedCallbackEnabled = new Set<PhysicsBody>();
   public triggerShapes = new Set<PhysicsShape>();
   public bodyIdToPhysicsBody = new Map<string, PhysicsBody>();
+  public bodyToId = new Map<PhysicsBody, string>();
   private maxLinearVelocity = 200;
   private maxAngularVelocity = 200;
+  public simulationResetCallbacks: Array<() => void> = [];
 
   public bodyToShape = new Map<PhysicsBody, PhysicsShape>();
   public shapeToBody = new Map<PhysicsShape, PhysicsBody>();
@@ -351,6 +361,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
     this.collisionEndedCallbackEnabled.clear();
     this.triggerShapes.clear();
     this.bodyIdToPhysicsBody.clear();
+    this.bodyToId.clear();
     this.bodyToShape.clear();
     this.shapeToBody.clear();
     this.compoundChildren.clear();
@@ -388,13 +399,70 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
 
   registerBodyId(bodyId: string, body: PhysicsBody): void {
     this.bodyIdToPhysicsBody.set(bodyId, body);
+    this.bodyToId.set(body, bodyId);
   }
 
   unregisterBodyId(bodyId: string): void {
+    const body = this.bodyIdToPhysicsBody.get(bodyId);
+    if (body) this.bodyToId.delete(body);
     this.bodyIdToPhysicsBody.delete(bodyId);
+  }
+
+  getBodyId(body: PhysicsBody): string | undefined {
+    return this.bodyToId.get(body);
+  }
+
+  getBodyById(id: string): PhysicsBody | undefined {
+    return this.bodyIdToPhysicsBody.get(id);
   }
 
   injectCollisionEvents(events: CollisionEventData[]): void {
     injectCollisionEvents(this, events);
   }
+
+  // --- Async query methods (local implementations, match NetworkedRapierPlugin signatures) ---
+
+  async shapeCastAsync(
+    shape: ShapeDescriptor, startPosition: Vec3, endPosition: Vec3,
+    rotation: Quat, ignoreBodyId?: string,
+  ): Promise<ShapeCastResponse & { hitBody?: PhysicsBody }> {
+    return queryOps.shapeCastLocal(this, shape, startPosition, endPosition, rotation, ignoreBodyId);
+  }
+
+  async shapeProximityAsync(
+    shape: ShapeDescriptor, position: Vec3, rotation: Quat,
+    maxDistance: number, ignoreBodyId?: string,
+  ): Promise<ShapeProximityResponse & { hitBody?: PhysicsBody }> {
+    return queryOps.shapeProximityLocal(this, shape, position, rotation, maxDistance, ignoreBodyId);
+  }
+
+  async pointProximityAsync(
+    position: Vec3, maxDistance: number, ignoreBodyId?: string,
+  ): Promise<PointProximityResponse & { hitBody?: PhysicsBody }> {
+    return queryOps.pointProximityLocal(this, position, maxDistance, ignoreBodyId);
+  }
+
+  // --- Lifecycle stubs (match NetworkedRapierPlugin API) ---
+
+  startSimulation(): void { /* no-op: local always runs */ }
+
+  get simulationRunning(): boolean { return true; }
+
+  onSimulationReset(callback: () => void): void {
+    this.simulationResetCallbacks.push(callback);
+  }
+
+  resetSimulation(): void {
+    for (const cb of this.simulationResetCallbacks) cb();
+  }
+
+  // --- Diagnostic stubs (match NetworkedRapierPlugin API) ---
+
+  get totalBodyCount(): number { return this.bodyToRigidBody.size; }
+
+  getClientId(): string | null { return null; }
+
+  get bytesSent(): number { return 0; }
+
+  get bytesReceived(): number { return 0; }
 }

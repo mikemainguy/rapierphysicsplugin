@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PhysicsShapeType } from '@babylonjs/core';
 import type { RapierPluginState } from '../types.js';
-import { raycast, shapeCast, shapeProximity, pointProximity } from '../query-ops.js';
+import { raycast, shapeCast, shapeProximity, pointProximity, shapeCastLocal, shapeProximityLocal, pointProximityLocal } from '../query-ops.js';
 
 // --- Mock @babylonjs/core ---
 
@@ -531,6 +531,255 @@ describe('query-ops (rapier)', () => {
 
       const call = (state.world.projectPoint as any).mock.calls[0];
       expect(call[call.length - 1]).toBe(rb);
+    });
+  });
+
+  // --- Local async query tests (ShapeDescriptor-based) ---
+
+  describe('shapeCastLocal', () => {
+    it('returns hit with correct fields', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+
+      const mockBody = {} as any;
+      const mockShape = {} as any;
+      state.colliderHandleToBody.set(42, mockBody);
+      state.bodyToShape.set(mockBody, mockShape);
+      state.bodyToId.set(mockBody, 'test-body-1');
+
+      (state.world.castShape as any).mockReturnValue({
+        time_of_impact: 5,
+        normal1: { x: 0, y: 1, z: 0 },
+        normal2: { x: 0, y: -1, z: 0 },
+        witness1: { x: 0, y: 5, z: 0 },
+        witness2: { x: 0, y: 5, z: 0 },
+        collider: { handle: 42 },
+      });
+
+      const result = shapeCastLocal(
+        state,
+        { type: 'sphere', params: { radius: 0.5 } },
+        { x: 0, y: 10, z: 0 },
+        { x: 0, y: 0, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+      );
+
+      expect(result.hit).toBe(true);
+      expect(result.hitBodyId).toBe('test-body-1');
+      expect(result.hitBody).toBe(mockBody);
+      expect(result.fraction).toBe(0.5);
+      expect(result.point).toEqual({ x: 0, y: 5, z: 0 });
+      expect(result.normal).toEqual({ x: 0, y: 1, z: 0 });
+    });
+
+    it('returns no hit when nothing is struck', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+      (state.world.castShape as any).mockReturnValue(null);
+
+      const result = shapeCastLocal(
+        state,
+        { type: 'sphere', params: { radius: 0.5 } },
+        { x: 0, y: 10, z: 0 },
+        { x: 0, y: 0, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+      );
+
+      expect(result.hit).toBe(false);
+      expect(result.hitBody).toBeUndefined();
+    });
+
+    it('returns no hit for unsupported shape type', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+
+      const result = shapeCastLocal(
+        state,
+        { type: 'mesh', params: { vertices: new Float32Array(), indices: new Uint32Array() } },
+        { x: 0, y: 10, z: 0 },
+        { x: 0, y: 0, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+      );
+
+      expect(result.hit).toBe(false);
+    });
+
+    it('returns no hit when start equals end', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+
+      const result = shapeCastLocal(
+        state,
+        { type: 'sphere', params: { radius: 0.5 } },
+        { x: 0, y: 5, z: 0 },
+        { x: 0, y: 5, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+      );
+
+      expect(result.hit).toBe(false);
+    });
+
+    it('excludes body by ignoreBodyId', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+      const ignoreBody = {} as any;
+      const rb = {} as any;
+      state.bodyIdToPhysicsBody = new Map([['ignore-id', ignoreBody]]);
+      state.bodyToRigidBody.set(ignoreBody, rb);
+      (state.world.castShape as any).mockReturnValue(null);
+
+      shapeCastLocal(
+        state,
+        { type: 'sphere', params: { radius: 0.5 } },
+        { x: 0, y: 10, z: 0 },
+        { x: 0, y: 0, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+        'ignore-id',
+      );
+
+      const call = (state.world.castShape as any).mock.calls[0];
+      expect(call[call.length - 1]).toBe(rb);
+    });
+
+    it('creates correct shapes for each descriptor type', () => {
+      const cases = [
+        { type: 'box' as const, params: { halfExtents: { x: 1, y: 2, z: 3 } } },
+        { type: 'sphere' as const, params: { radius: 1 } },
+        { type: 'capsule' as const, params: { halfHeight: 1, radius: 0.5 } },
+        { type: 'cylinder' as const, params: { halfHeight: 2, radius: 0.5 } },
+        { type: 'convex_hull' as const, params: { vertices: new Float32Array([0, 1, 2]) } },
+      ];
+
+      for (const shapeDesc of cases) {
+        const state = makeState();
+        state.bodyToId = new Map();
+        (state.world.castShape as any).mockReturnValue(null);
+
+        shapeCastLocal(
+          state,
+          shapeDesc,
+          { x: 0, y: 10, z: 0 },
+          { x: 0, y: 0, z: 0 },
+          { x: 0, y: 0, z: 0, w: 1 },
+        );
+
+        expect(state.world.castShape).toHaveBeenCalled();
+      }
+    });
+  });
+
+  describe('shapeProximityLocal', () => {
+    it('returns hit with distance and body info', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+
+      const mockBody = {} as any;
+      state.colliderHandleToBody.set(10, mockBody);
+      state.bodyToShape.set(mockBody, {} as any);
+      state.bodyToId.set(mockBody, 'prox-body');
+
+      (state.world.castShape as any).mockReturnValue({
+        time_of_impact: 2,
+        normal1: { x: 1, y: 0, z: 0 },
+        normal2: { x: -1, y: 0, z: 0 },
+        witness1: { x: 3, y: 0, z: 0 },
+        witness2: { x: 4, y: 0, z: 0 },
+        collider: { handle: 10 },
+      });
+
+      const result = shapeProximityLocal(
+        state,
+        { type: 'sphere', params: { radius: 1 } },
+        { x: 0, y: 0, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+        10,
+      );
+
+      expect(result.hit).toBe(true);
+      expect(result.hitBodyId).toBe('prox-body');
+      expect(result.distance).toBe(2);
+      expect(result.hitBody).toBe(mockBody);
+    });
+
+    it('returns no hit for unsupported shape', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+
+      const result = shapeProximityLocal(
+        state,
+        { type: 'mesh', params: { vertices: new Float32Array(), indices: new Uint32Array() } },
+        { x: 0, y: 0, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+        10,
+      );
+
+      expect(result.hit).toBe(false);
+    });
+  });
+
+  describe('pointProximityLocal', () => {
+    it('returns hit with distance', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+
+      const mockBody = {} as any;
+      state.colliderHandleToBody.set(7, mockBody);
+      state.bodyToShape.set(mockBody, {} as any);
+      state.bodyToId.set(mockBody, 'point-body');
+
+      (state.world.projectPoint as any).mockReturnValue({
+        point: { x: 1, y: 0, z: 0 },
+        collider: { handle: 7 },
+      });
+
+      const result = pointProximityLocal(
+        state,
+        { x: 0, y: 0, z: 0 },
+        5,
+      );
+
+      expect(result.hit).toBe(true);
+      expect(result.hitBodyId).toBe('point-body');
+      expect(result.distance).toBe(1);
+      expect(result.hitBody).toBe(mockBody);
+    });
+
+    it('returns no hit when distance exceeds max', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+
+      (state.world.projectPoint as any).mockReturnValue({
+        point: { x: 100, y: 0, z: 0 },
+        collider: { handle: 1 },
+      });
+
+      const result = pointProximityLocal(state, { x: 0, y: 0, z: 0 }, 5);
+
+      expect(result.hit).toBe(false);
+    });
+
+    it('returns no hit when no projection', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+      (state.world.projectPoint as any).mockReturnValue(null);
+
+      const result = pointProximityLocal(state, { x: 0, y: 0, z: 0 }, 5);
+
+      expect(result.hit).toBe(false);
+    });
+
+    it('uses default normal when distance is 0', () => {
+      const state = makeState();
+      state.bodyToId = new Map();
+      (state.world.projectPoint as any).mockReturnValue({
+        point: { x: 5, y: 5, z: 5 },
+        collider: { handle: 1 },
+      });
+
+      const result = pointProximityLocal(state, { x: 5, y: 5, z: 5 }, 10);
+
+      expect(result.hit).toBe(true);
+      expect(result.normal).toEqual({ x: 0, y: 1, z: 0 });
     });
   });
 });

@@ -35,6 +35,7 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
     } as any,
     colliderHandleToBody: new Map(),
     bodyIdToPhysicsBody: new Map(),
+    bodyToId: new Map(),
     collisionCallbackEnabled: new Set(),
     collisionEndedCallbackEnabled: new Set(),
     bodyCollisionObservables: new Map(),

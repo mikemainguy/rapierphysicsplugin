@@ -14,6 +14,19 @@ import type { IPhysicsShapeProximityCastQuery } from '@babylonjs/core/Physics/ph
 import type { IPhysicsPointProximityQuery } from '@babylonjs/core/Physics/physicsPointProximityQuery';
 import { ShapeCastResult } from '@babylonjs/core/Physics/shapeCastResult';
 import { ProximityCastResult } from '@babylonjs/core/Physics/proximityCastResult';
+import type {
+  Vec3,
+  Quat,
+  ShapeDescriptor,
+  ShapeCastResponse,
+  ShapeProximityResponse,
+  PointProximityResponse,
+  BoxShapeParams,
+  SphereShapeParams,
+  CapsuleShapeParams,
+  CylinderShapeParams,
+  ConvexHullShapeParams,
+} from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
 
 function createRapierShape(state: RapierPluginState, shape: PhysicsShape): RAPIER.Shape | null {
@@ -242,4 +255,152 @@ export function pointProximity(state: RapierPluginState, query: IPhysicsPointPro
       }
     }
   }
+}
+
+// --- Local async query implementations (ShapeDescriptor-based) ---
+
+function createRapierShapeFromDescriptor(state: RapierPluginState, desc: ShapeDescriptor): RAPIER.Shape | null {
+  switch (desc.type) {
+    case 'box': {
+      const p = desc.params as BoxShapeParams;
+      return new state.rapier.Cuboid(p.halfExtents.x, p.halfExtents.y, p.halfExtents.z);
+    }
+    case 'sphere': {
+      const p = desc.params as SphereShapeParams;
+      return new state.rapier.Ball(p.radius);
+    }
+    case 'capsule': {
+      const p = desc.params as CapsuleShapeParams;
+      return new state.rapier.Capsule(p.halfHeight, p.radius);
+    }
+    case 'cylinder': {
+      const p = desc.params as CylinderShapeParams;
+      return new state.rapier.Cylinder(p.halfHeight, p.radius);
+    }
+    case 'convex_hull': {
+      const p = desc.params as ConvexHullShapeParams;
+      return new state.rapier.ConvexPolyhedron(p.vertices, null);
+    }
+    default:
+      return null;
+  }
+}
+
+function resolveHitBodyId(state: RapierPluginState, body: PhysicsBody): string | undefined {
+  return state.bodyToId.get(body);
+}
+
+export function shapeCastLocal(
+  state: RapierPluginState,
+  shape: ShapeDescriptor,
+  startPosition: Vec3,
+  endPosition: Vec3,
+  rotation: Quat,
+  ignoreBodyId?: string,
+): ShapeCastResponse & { hitBody?: PhysicsBody } {
+  const rapierShape = createRapierShapeFromDescriptor(state, shape);
+  if (!rapierShape) return { queryId: 0, hit: false };
+
+  const dx = endPosition.x - startPosition.x;
+  const dy = endPosition.y - startPosition.y;
+  const dz = endPosition.z - startPosition.z;
+  const maxToi = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (maxToi === 0) return { queryId: 0, hit: false };
+
+  const vel = new state.rapier.Vector3(dx / maxToi, dy / maxToi, dz / maxToi);
+  const pos = new state.rapier.Vector3(startPosition.x, startPosition.y, startPosition.z);
+  const rot = new state.rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+
+  const ignoreBody = ignoreBodyId ? state.bodyIdToPhysicsBody.get(ignoreBodyId) : undefined;
+  const excludeRb = ignoreBody ? state.bodyToRigidBody.get(ignoreBody) ?? undefined : undefined;
+
+  const hit = state.world.castShape(pos, rot, vel, rapierShape, 0, maxToi, true, undefined, undefined, undefined, excludeRb);
+  if (!hit) return { queryId: 0, hit: false };
+
+  const fraction = hit.time_of_impact / maxToi;
+  const info = findBodyForColliderHandle(state, hit.collider.handle);
+  const hitBodyId = info ? resolveHitBodyId(state, info.body) : undefined;
+
+  return {
+    queryId: 0,
+    hit: true,
+    hitBodyId,
+    fraction,
+    point: { x: hit.witness1.x, y: hit.witness1.y, z: hit.witness1.z },
+    normal: { x: hit.normal1.x, y: hit.normal1.y, z: hit.normal1.z },
+    hitBody: info?.body,
+  };
+}
+
+export function shapeProximityLocal(
+  state: RapierPluginState,
+  shape: ShapeDescriptor,
+  position: Vec3,
+  rotation: Quat,
+  maxDistance: number,
+  ignoreBodyId?: string,
+): ShapeProximityResponse & { hitBody?: PhysicsBody } {
+  const rapierShape = createRapierShapeFromDescriptor(state, shape);
+  if (!rapierShape) return { queryId: 0, hit: false };
+
+  const pos = new state.rapier.Vector3(position.x, position.y, position.z);
+  const rot = new state.rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+  const zeroVel = new state.rapier.Vector3(0, 0, 0);
+
+  const ignoreBody = ignoreBodyId ? state.bodyIdToPhysicsBody.get(ignoreBodyId) : undefined;
+  const excludeRb = ignoreBody ? state.bodyToRigidBody.get(ignoreBody) ?? undefined : undefined;
+
+  const hit = state.world.castShape(pos, rot, zeroVel, rapierShape, maxDistance, 0, true, undefined, undefined, undefined, excludeRb);
+  if (!hit) return { queryId: 0, hit: false };
+
+  const info = findBodyForColliderHandle(state, hit.collider.handle);
+  const hitBodyId = info ? resolveHitBodyId(state, info.body) : undefined;
+
+  return {
+    queryId: 0,
+    hit: true,
+    hitBodyId,
+    distance: hit.time_of_impact,
+    point: { x: hit.witness1.x, y: hit.witness1.y, z: hit.witness1.z },
+    normal: { x: hit.normal1.x, y: hit.normal1.y, z: hit.normal1.z },
+    hitBody: info?.body,
+  };
+}
+
+export function pointProximityLocal(
+  state: RapierPluginState,
+  position: Vec3,
+  maxDistance: number,
+  ignoreBodyId?: string,
+): PointProximityResponse & { hitBody?: PhysicsBody } {
+  const point = new state.rapier.Vector3(position.x, position.y, position.z);
+
+  const ignoreBody = ignoreBodyId ? state.bodyIdToPhysicsBody.get(ignoreBodyId) : undefined;
+  const excludeRb = ignoreBody ? state.bodyToRigidBody.get(ignoreBody) ?? undefined : undefined;
+
+  const projection = state.world.projectPoint(point, true, undefined, undefined, undefined, excludeRb);
+  if (!projection) return { queryId: 0, hit: false };
+
+  const dist = Math.sqrt(
+    (projection.point.x - position.x) ** 2 +
+    (projection.point.y - position.y) ** 2 +
+    (projection.point.z - position.z) ** 2,
+  );
+
+  if (dist > maxDistance) return { queryId: 0, hit: false };
+
+  const info = findBodyForColliderHandle(state, projection.collider.handle);
+  const hitBodyId = info ? resolveHitBodyId(state, info.body) : undefined;
+
+  return {
+    queryId: 0,
+    hit: true,
+    hitBodyId,
+    distance: dist,
+    point: { x: projection.point.x, y: projection.point.y, z: projection.point.z },
+    normal: dist > 0
+      ? { x: (position.x - projection.point.x) / dist, y: (position.y - projection.point.y) / dist, z: (position.z - projection.point.z) / dist }
+      : { x: 0, y: 1, z: 0 },
+    hitBody: info?.body,
+  };
 }

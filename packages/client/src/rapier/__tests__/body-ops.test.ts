@@ -158,6 +158,7 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
     collisionEndedCallbackEnabled: new Set(),
     triggerShapes: new Set(),
     bodyIdToPhysicsBody: new Map(),
+    bodyToId: new Map(),
     bodyToShape: new Map(),
     shapeToBody: new Map(),
     compoundChildren: new Map(),

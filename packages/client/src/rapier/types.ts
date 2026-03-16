@@ -60,6 +60,7 @@ export interface RapierPluginState {
   collisionEndedCallbackEnabled: Set<PhysicsBody>;
   triggerShapes: Set<PhysicsShape>;
   bodyIdToPhysicsBody: Map<string, PhysicsBody>;
+  bodyToId: Map<PhysicsBody, string>;
   bodyToShape: Map<PhysicsBody, PhysicsShape>;
   shapeToBody: Map<PhysicsShape, PhysicsBody>;
   compoundChildren: Map<PhysicsShape, Array<{ child: PhysicsShape; translation?: Vector3; rotation?: Quaternion; scale?: Vector3 }>>;
