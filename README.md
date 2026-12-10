@@ -111,7 +111,7 @@ defineDensity('balsa', 160);             // add your own (or override a built-in
 shape.density = densityOf('balsa');      // look any name up, case-insensitive
 ```
 
-Built in: `AIR`, `FEATHERS`, `FOAM`, `BALSA`, `CORK`, `PINE`, `OAK`, `ICE`, `WATER`, `PLASTIC`, `RUBBER`, `CONCRETE`, `GLASS`, `ALUMINIUM`, `STONE`, `STEEL`, `IRON`, `COPPER`, `LEAD`, `GOLD`.
+Built in: `HELIUM`, `AIR`, `FEATHERS`, `FOAM`, `BALSA`, `CORK`, `PINE`, `OAK`, `ICE`, `WATER`, `PLASTIC`, `RUBBER`, `CONCRETE`, `GLASS`, `ALUMINIUM`, `STONE`, `STEEL`, `IRON`, `COPPER`, `LEAD`, `GOLD`.
 
 Density sets mass only. There is no air drag or buoyancy, so a feather falls as fast as steel. Density matters when bodies collide, push each other or are joined, and it weights the parts of a container shape (a steel head on an oak handle balances towards the head).
 
@@ -138,6 +138,36 @@ Differences from Havok:
 - **Mixed combine modes.** When two materials ask for different rules, Babylon uses the later one in `PhysicsMaterialCombineMode` (geometric mean, minimum, maximum, arithmetic mean, multiply). Rapier ranks them differently, so three pairs combine differently: arithmetic mean against minimum or maximum, and multiply against maximum. For example, a ball with `restitutionCombine: MULTIPLY` on a floor with the default (maximum) bounces with the maximum. Rapier has no geometric mean, so it uses the arithmetic mean, which is close. The first time such a pair touches, one warning is logged; `materialWarnings: false` turns it off (on `createPhysicsPlugin`, `RapierPlugin` and `PhysicsServer`).
 - **No static friction.** Rapier has one friction coefficient, so `staticFriction` is ignored: a body starts sliding at `friction`. Setting a different `staticFriction` logs one warning.
 - **Bounces keep all their energy.** With restitution 1 a ball returns to its drop height; on Havok it loses about 3% per bounce.
+
+## Air and water
+
+By default bodies move as in a vacuum. Give the world a medium and bodies feel drag and a little buoyancy: a cube of feathers drifts down at about 4 m/s, a steel ball barely slows, and a helium balloon rises. Mark trigger bodies as water and bodies in them float, sink or right themselves. These calls aren't part of Babylon's plugin interface, so use the plugin object:
+
+```ts
+import { Density } from '@rapierphysicsplugin/client';
+
+// Air, with a 3 m/s wind along x (also: createPhysicsPlugin(scene, { fluidMedium: ... }))
+plugin.setFluidMedium({ density: Density.AIR, velocity: new Vector3(3, 0, 0) });
+
+// Water: any trigger body; the surface is the top of its shape
+const pool = new PhysicsAggregate(poolMesh, PhysicsShapeType.BOX, { mass: 0, isTrigger: true }, scene);
+plugin.setFluidRegion(pool.body, { density: Density.WATER, velocity: current });
+
+// Per body: a different drag coefficient, or no fluids at all
+plugin.setFluidDrag(arrow.body, { dragCoefficient: 0.1 });
+plugin.setFluidDrag(player.body, false);
+```
+
+How it works:
+- **Drag** is ½ ρ C<sub>d</sub> A v², on the velocity relative to the fluid, so wind and currents carry bodies along. A is the silhouette facing the motion, and C<sub>d</sub> comes from the shape (sphere 0.47, box 1.05, cylinder 0.82, capsule 0.6, others 1.0). Drag is worked out over the whole step, so even very light, fast bodies slow down smoothly and never reverse. Spinning bodies slow down too.
+- **Buoyancy** is ρ × submerged volume × g, acting at the centre of the submerged volume, so boats turn upright. The submerged volume is exact for boxes, spheres and closed triangle meshes, within 0.6% for capsules and cylinders, and sampled for convex hulls (within about 2%). Open meshes and heightfields only feel drag.
+- **Damping** (`damping`, per second, default 2 in regions) stands in for the energy carried away by waves, so floating bodies settle instead of bobbing forever. It scales with the water displaced, so a sinking stone barely notices it. Set it to 0 for drag alone.
+- **Regions** can overlap: each part of a body uses the densest region it touches. A region that moves (for example a kinematic tank) carries its water with it.
+- **Networked mode:** the server simulates fluids. The client sends the medium, regions and per-body settings (`PhysicsServerOptions.fluidMedium` sets a default for every room).
+
+Limits: the water surface is flat and horizontal (no waves); a region is treated as extending sideways as far as the bodies it touches (bodies poking out of a pool's side count as inside); no lift (wings, sails, a ball's curve); water isn't pushed aside by bodies. Cost: in air, about as much as Rapier's own step; bodies part-way into water cost about 1.5 µs (spheres) to 6.5 µs (capsules) each per step.
+
+`applyForce` and `applyTorque` last one step, as in Babylon and Havok (before 1.0.21 they stayed on until the body was removed).
 
 ## Tests
 

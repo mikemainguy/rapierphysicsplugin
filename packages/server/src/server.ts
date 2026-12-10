@@ -13,7 +13,7 @@ import {
   OPCODE_TEXTURE_DEF,
   OPCODE_PBR_MATERIAL_DEF,
 } from '@rapierphysicsplugin/shared';
-import type { ClientMessage } from '@rapierphysicsplugin/shared';
+import type { ClientMessage, FluidSettings } from '@rapierphysicsplugin/shared';
 import { RoomManager } from './room-manager.js';
 import { ClientConnection } from './client-connection.js';
 import { handleClockSyncRequest } from './clock-sync.js';
@@ -38,6 +38,8 @@ export interface PhysicsServerOptions {
    * combine modes that Rapier can't combine as Babylon does. Default true.
    */
   materialWarnings?: boolean;
+  /** The fluid around everything in every room, e.g. { density: 1.225 } for air. Clients can change it per room. */
+  fluidMedium?: FluidSettings;
 }
 
 let clientIdCounter = 0;
@@ -56,7 +58,7 @@ export class PhysicsServer {
   constructor(rapier: typeof RAPIER, options: PhysicsServerOptions = {}) {
     this.rapier = rapier;
     this.logger = options.logger ?? defaultLogger;
-    this.roomManager = new RoomManager(rapier, this.logger, { defaultDensity: options.defaultDensity, massRatioWarning: options.massRatioWarning, materialWarnings: options.materialWarnings });
+    this.roomManager = new RoomManager(rapier, this.logger, { defaultDensity: options.defaultDensity, massRatioWarning: options.massRatioWarning, materialWarnings: options.materialWarnings, fluidMedium: options.fluidMedium });
   }
 
   /**
@@ -332,6 +334,19 @@ export class PhysicsServer {
         const room = this.roomManager.getRoom(conn.roomId);
         if (room) {
           room.removeConstraint(message.constraintId);
+        }
+        break;
+      }
+
+      case MessageType.SET_FLUID: {
+        if (!conn.roomId) return;
+        const room = this.roomManager.getRoom(conn.roomId);
+        if (room) {
+          try {
+            room.setFluid(message);
+          } catch (err) {
+            conn.send(encodeMessage({ type: MessageType.ERROR, message: (err as Error).message }));
+          }
         }
         break;
       }

@@ -44,6 +44,10 @@ import type {
   MassProps,
 } from '@rapierphysicsplugin/shared';
 import { DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING } from '@rapierphysicsplugin/shared';
+import type { FluidSettings, BodyFluidSettings } from '@rapierphysicsplugin/shared';
+import { resetForces } from '@rapierphysicsplugin/shared';
+import * as fluidOps from './fluid-ops.js';
+import type { FluidSettingsInput } from './fluid-ops.js';
 import type { AxisConfig, ShapeRawData } from './types.js';
 
 import { processCollisionEvents, injectCollisionEvents } from './collision-ops.js';
@@ -76,6 +80,8 @@ export interface RapierPluginOptions {
    * Default true.
    */
   materialWarnings?: boolean;
+  /** The fluid around everything, e.g. { density: Density.AIR }; see setFluidMedium. Default: none (a vacuum). */
+  fluidMedium?: FluidSettingsInput;
 }
 
 export class RapierPlugin implements IPhysicsEnginePluginV2 {
@@ -92,6 +98,10 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public materialWarnings: boolean;
   public combineModeWarned = false;
   public staticFrictionWarned = false;
+  public fluidMedium: FluidSettings | null = null;
+  public fluidRegions = new Map<PhysicsBody, FluidSettings>();
+  public fluidBodies = new Map<PhysicsBody, BodyFluidSettings>();
+  public forcedBodies = new Set<number>();
   public colliderDensity = new Map<number, number>();
   public userMassProps = new WeakMap<RAPIER.RigidBody, MassOverride>();
   public massCache = new WeakMap<RAPIER.RigidBody, { shape: MassProps; effective: MassProps }>();
@@ -135,6 +145,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
     this.defaultDensity = options.defaultDensity ?? DEFAULT_DENSITY;
     this.massRatioWarning = options.massRatioWarning ?? DEFAULT_MASS_RATIO_WARNING;
     this.materialWarnings = options.materialWarnings ?? true;
+    if (options.fluidMedium) this.fluidMedium = fluidOps.toFluidSettings(options.fluidMedium);
     const g = gravity ?? new Vector3(0, -9.81, 0);
     this.world = new rapier.World(new rapier.Vector3(g.x, g.y, g.z));
     this.eventQueue = new rapier.EventQueue(false);
@@ -165,7 +176,10 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
       if ((body as any).disablePreStep) continue;
       this.setPhysicsBodyTransformation(body, body.transformNode);
     }
+    fluidOps.stepFluids(this);
     this.world.step(this.eventQueue);
+    // Forces (applyForce, applyTorque, fluids) last one step, as in Babylon and Havok.
+    resetForces(this.world, this.forcedBodies);
     processCollisionEvents(this, this.eventQueue);
     for (const body of bodies) {
       this.sync(body);
@@ -187,7 +201,45 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   }
 
   removeBody(body: PhysicsBody): void { this.disposeBody(body); }
-  disposeBody(body: PhysicsBody): void { bodyOps.disposeBody(this, body); }
+  disposeBody(body: PhysicsBody): void {
+    fluidOps.forgetBody(this, body);
+    bodyOps.disposeBody(this, body);
+  }
+
+  // --- Fluids (not part of Babylon's plugin interface) ---
+
+  /**
+   * Fills the world with a fluid, e.g. { density: Density.AIR }, so moving
+   * bodies feel drag and a little buoyancy; `velocity` makes it a wind. null
+   * (the default) is a vacuum.
+   */
+  setFluidMedium(settings: FluidSettingsInput | null): void {
+    this.fluidMedium = settings ? fluidOps.toFluidSettings(settings) : null;
+  }
+
+  getFluidMedium(): FluidSettings | null { return this.fluidMedium; }
+
+  /**
+   * Makes a trigger body hold a fluid, e.g. { density: Density.WATER }: bodies
+   * inside it float or sink and feel its drag. The surface is the top of the
+   * body's shape; `velocity` makes it a current. null makes it a plain trigger again.
+   */
+  setFluidRegion(body: PhysicsBody, settings: FluidSettingsInput | null): void {
+    fluidOps.setFluidRegion(this, body, settings ? fluidOps.toFluidSettings(settings) : null);
+  }
+
+  getFluidRegion(body: PhysicsBody): FluidSettings | null { return this.fluidRegions.get(body) ?? null; }
+
+  /**
+   * Per-body fluid settings: { dragCoefficient } replaces the one taken from
+   * the shape; false keeps the body out of all fluids; null restores the defaults.
+   */
+  setFluidDrag(body: PhysicsBody, settings: BodyFluidSettings | null): void {
+    if (settings === null) this.fluidBodies.delete(body);
+    else this.fluidBodies.set(body, settings === false ? false : { ...settings });
+  }
+
+  getFluidDrag(body: PhysicsBody): BodyFluidSettings | null { return this.fluidBodies.get(body) ?? null; }
 
   sync(body: PhysicsBody): void { bodyOps.syncBody(this, body); }
   syncTransform(body: PhysicsBody, transformNode: TransformNode): void { bodyOps.syncTransform(this, body, transformNode); }

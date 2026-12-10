@@ -40,6 +40,10 @@ function makeCtx(overrides?: Partial<PhysicsWorldContext>): PhysicsWorldContext 
     materialWarnings: false,
     combineModeWarned: false,
     bodyCombineModes: new Map(),
+    fluidMedium: null,
+    fluidRegions: new Map(),
+    fluidBodies: new Map(),
+    forcedBodies: new Set(),
     world: {
       createImpulseJoint: vi.fn(() => makeMockJoint()),
       removeImpulseJoint: vi.fn(),

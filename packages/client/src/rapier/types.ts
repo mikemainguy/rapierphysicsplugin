@@ -49,6 +49,14 @@ export interface RapierPluginState {
   materialWarnings: boolean;
   combineModeWarned: boolean;
   staticFrictionWarned: boolean;
+  /** The fluid around everything (air), or null for a vacuum. */
+  fluidMedium: import('@rapierphysicsplugin/shared').FluidSettings | null;
+  /** Trigger bodies that hold a fluid (water). */
+  fluidRegions: Map<PhysicsBody, import('@rapierphysicsplugin/shared').FluidSettings>;
+  /** Per-body fluid settings (drag coefficient, or false to opt out). */
+  fluidBodies: Map<PhysicsBody, import('@rapierphysicsplugin/shared').BodyFluidSettings>;
+  /** Rigid bodies given a force or torque this step; cleared after it (forces last one step). */
+  forcedBodies: Set<number>;
   /** The density each collider should have when its mass comes from its shape. */
   colliderDensity: Map<number, number>;
   /** Mass properties the user set, per rigid body (Havok keeps them per body instance). */

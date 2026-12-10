@@ -26,7 +26,8 @@ import type {
   PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
-import type { MassOverride } from '@rapierphysicsplugin/shared';
+import type { MassOverride, BodyFluidSettings } from '@rapierphysicsplugin/shared';
+import type { FluidSettingsInput } from '../rapier/fluid-ops.js';
 import { RapierPlugin } from '../rapier/plugin.js';
 import { PhysicsSyncClient } from '../sync/sync-client.js';
 import type { NetworkedRapierPluginConfig, PendingBodyInfo, CachedShapeInfo } from './types.js';
@@ -229,6 +230,23 @@ export class NetworkedRapierPlugin extends RapierPlugin {
   setAxisMotorMaxForce(constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, maxForce: number): void {
     super.setAxisMotorMaxForce(constraint, axis, maxForce);
     constraintOps.sendConstraintUpdate(this, constraint, { axisUpdates: [{ axis: axis as number, motorMaxForce: maxForce }] });
+  }
+
+  // --- Fluids: the server simulates, so settings go to it ---
+
+  setFluidMedium(settings: FluidSettingsInput | null): void {
+    super.setFluidMedium(settings);
+    this.syncClient.setFluid({ target: 'medium', settings: this.fluidMedium });
+  }
+
+  setFluidRegion(body: PhysicsBody, settings: FluidSettingsInput | null): void {
+    super.setFluidRegion(body, settings);
+    bodyOps.sendFluidSettings(this, body, 'region');
+  }
+
+  setFluidDrag(body: PhysicsBody, settings: BodyFluidSettings | null): void {
+    super.setFluidDrag(body, settings);
+    bodyOps.sendFluidSettings(this, body, 'drag');
   }
 
   setAxisFriction(constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, friction: number): void {

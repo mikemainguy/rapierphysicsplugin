@@ -149,6 +149,7 @@ export function applyForce(ctx: PhysicsWorldContext, id: string, force: Vec3, po
   } else {
     body.addForce(new ctx.rapier.Vector3(force.x, force.y, force.z), true);
   }
+  ctx.forcedBodies.add(body.handle);
 }
 
 export function applyImpulse(ctx: PhysicsWorldContext, id: string, impulse: Vec3, point?: Vec3): void {

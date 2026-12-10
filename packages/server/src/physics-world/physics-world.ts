@@ -3,6 +3,8 @@ import { defaultLogger, type Logger } from '../logger.js';
 import type {
   BodyDescriptor,
   BodyState,
+  FluidSettings,
+  BodyFluidSettings,
   CollisionEventData,
   ConstraintDescriptor,
   ConstraintUpdates,
@@ -63,6 +65,8 @@ export interface PhysicsWorldOptions {
    * combine modes that Rapier can't combine as Babylon does. Default true.
    */
   materialWarnings?: boolean;
+  /** The fluid around everything, e.g. { density: Density.AIR }. Default: none (a vacuum). */
+  fluidMedium?: FluidSettings;
 }
 
 export class PhysicsWorld {
@@ -86,6 +90,10 @@ export class PhysicsWorld {
       materialWarnings: options.materialWarnings ?? true,
       combineModeWarned: false,
       bodyCombineModes: new Map(),
+      fluidMedium: options.fluidMedium ?? null,
+      fluidRegions: new Map(),
+      fluidBodies: new Map(),
+      forcedBodies: new Set(),
       bodyMap: new Map(),
       colliderMap: new Map(),
       colliderHandleToBodyId: new Map(),
@@ -109,6 +117,22 @@ export class PhysicsWorld {
   setBodyVelocity(id: string, linVel: Vec3, angVel?: Vec3): void { setBodyVelocityFn(this.ctx, id, linVel, angVel); }
   setBodyPosition(id: string, position: Vec3): void { setBodyPositionFn(this.ctx, id, position); }
   setBodyRotation(id: string, rotation: Quat): void { setBodyRotationFn(this.ctx, id, rotation); }
+
+  // --- Fluids ---
+
+  /** The fluid around everything (air, with an optional wind), or null for a vacuum. */
+  setFluidMedium(settings: FluidSettings | null): void { this.ctx.fluidMedium = settings; }
+  getFluidMedium(): FluidSettings | null { return this.ctx.fluidMedium; }
+  /** Makes a trigger body hold a fluid (water); null removes it. The body may be added later. */
+  setFluidRegion(id: string, settings: FluidSettings | null): void {
+    if (settings) this.ctx.fluidRegions.set(id, settings);
+    else this.ctx.fluidRegions.delete(id);
+  }
+  /** Per-body fluid settings ({ dragCoefficient } or false to opt out); null restores the defaults. */
+  setFluidDrag(id: string, settings: BodyFluidSettings | null): void {
+    if (settings === null) this.ctx.fluidBodies.delete(id);
+    else this.ctx.fluidBodies.set(id, settings);
+  }
 
   // --- Input ---
 

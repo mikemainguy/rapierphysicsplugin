@@ -2,7 +2,9 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import {
   contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText,
   combineModeMismatch, combineModeWarningText, DEFAULT_FRICTION_COMBINE, DEFAULT_RESTITUTION_COMBINE,
+  applyFluids, resetForces,
 } from '@rapierphysicsplugin/shared';
+import type { FluidRegion, BodyFluidSettings } from '@rapierphysicsplugin/shared';
 import type { CollisionEventData } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 
@@ -28,8 +30,26 @@ function checkCombineModes(ctx: PhysicsWorldContext, idA: string, idB: string): 
   ctx.logger.warn({ bodyIdA: idA, bodyIdB: idB, property: mismatch[0] }, combineModeWarningText(idA, idB, mismatch[0], mismatch[1]));
 }
 
+function stepFluids(ctx: PhysicsWorldContext): void {
+  if (!ctx.fluidMedium && ctx.fluidRegions.size === 0) return;
+  const regions: FluidRegion[] = [];
+  for (const [id, settings] of ctx.fluidRegions) {
+    const body = ctx.bodyMap.get(id);
+    if (body) regions.push({ body, settings });
+  }
+  const bodies = new Map<number, BodyFluidSettings>();
+  for (const [id, settings] of ctx.fluidBodies) {
+    const body = ctx.bodyMap.get(id);
+    if (body) bodies.set(body.handle, settings);
+  }
+  applyFluids(ctx.rapier, ctx.world, { medium: ctx.fluidMedium, regions, bodies }, ctx.world.timestep, ctx.forcedBodies);
+}
+
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
+  stepFluids(ctx);
   ctx.world.step(ctx.eventQueue);
+  // Forces (applyForce inputs, fluids) last one step, as in Babylon and Havok.
+  resetForces(ctx.world, ctx.forcedBodies);
   // The step has brought the broad phase up to date.
   ctx.pendingColliders.clear();
   ctx.steppedColliderCount = ctx.world.colliders.len();

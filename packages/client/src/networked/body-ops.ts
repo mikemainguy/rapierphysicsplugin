@@ -64,6 +64,8 @@ export function onSetShape(
       state.bodyToId.set(body, bodyId);
       state.idToBody.set(bodyId, body);
       state.bodyIdToPhysicsBody.set(bodyId, body);
+      // Fluid settings made before the body had an id.
+      sendFluidSettings(state, body, 'pending');
 
       const record = { body, bodyId, pending, shapeInfo, shape, sent: false };
       state.pendingDescriptors.set(shape, record);
@@ -88,6 +90,20 @@ export function onSetShape(
       });
     }
   }
+}
+
+/**
+ * Sends a body's fluid settings (region and drag) to the server, once the body
+ * has an id; the server keeps them by id, so they may arrive before the body.
+ */
+export function sendFluidSettings(state: NetworkedPluginState, body: PhysicsBody, what: 'region' | 'drag' | 'pending'): void {
+  const bodyId = state.bodyToId.get(body);
+  if (!bodyId) return;
+  const region = state.fluidRegions.get(body);
+  const drag = state.fluidBodies.get(body);
+  // When the id is first assigned, only settings that exist need sending.
+  if (what === 'region' || (what === 'pending' && region)) state.syncClient.setFluid({ target: 'region', bodyId, settings: region ?? null });
+  if (what === 'drag' || (what === 'pending' && drag !== undefined)) state.syncClient.setFluid({ target: 'drag', bodyId, settings: drag ?? null });
 }
 
 export function onSetMassProperties(

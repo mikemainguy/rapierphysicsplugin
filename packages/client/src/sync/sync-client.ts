@@ -1,4 +1,5 @@
 import type {
+  SetFluidMessage,
   BodyDescriptor,
   ConstraintDescriptor,
   ConstraintUpdates,
@@ -232,6 +233,12 @@ export class PhysicsSyncClient {
   removeConstraint(constraintId: string): void {
     if (!this.ws) return;
     this.send({ type: MessageType.REMOVE_CONSTRAINT, constraintId });
+  }
+
+  /** Sends fluid settings for the room (see RapierPlugin.setFluidMedium / setFluidRegion / setFluidDrag). */
+  setFluid(message: SetFluidMessage extends infer M ? (M extends unknown ? Omit<M, 'type'> : never) : never): void {
+    if (!this.ws) return;
+    this.send({ type: MessageType.SET_FLUID, ...message } as SetFluidMessage);
   }
 
   updateConstraint(constraintId: string, updates: ConstraintUpdates): void {

@@ -14,6 +14,7 @@ import type {
   PointProximityRequest,
   PointProximityResponse,
 } from './types.js';
+import type { FluidSettings, BodyFluidSettings } from './fluids.js';
 
 export enum MessageType {
   CLOCK_SYNC_REQUEST = 'clock_sync_request',
@@ -34,6 +35,7 @@ export enum MessageType {
   ADD_CONSTRAINT = 'add_constraint',
   REMOVE_CONSTRAINT = 'remove_constraint',
   UPDATE_CONSTRAINT = 'update_constraint',
+  SET_FLUID = 'set_fluid',
   MESH_BINARY = 'mesh_binary',
   SHAPE_CAST_REQUEST = 'shape_cast_request',
   SHAPE_CAST_RESPONSE = 'shape_cast_response',
@@ -109,6 +111,15 @@ export interface UpdateConstraintMessage {
   constraintId: string;
   updates: ConstraintUpdates;
 }
+
+/**
+ * Fluid settings for the room: the medium around everything, a trigger body
+ * holding a fluid (by body id), or one body's drag settings. null clears them.
+ */
+export type SetFluidMessage =
+  | { type: MessageType.SET_FLUID; target: 'medium'; settings: FluidSettings | null }
+  | { type: MessageType.SET_FLUID; target: 'region'; bodyId: string; settings: FluidSettings | null }
+  | { type: MessageType.SET_FLUID; target: 'drag'; bodyId: string; settings: BodyFluidSettings | null };
 
 export interface MeshBinaryMessage {
   type: MessageType.MESH_BINARY;
@@ -220,6 +231,7 @@ export type ClientMessage =
   | AddConstraintMessage
   | RemoveConstraintMessage
   | UpdateConstraintMessage
+  | SetFluidMessage
   | MeshBinaryMessage
   | ShapeCastRequestMessage
   | ShapeProximityRequestMessage

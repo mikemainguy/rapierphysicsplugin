@@ -150,6 +150,7 @@ describe('NetworkedRapierPlugin', () => {
       addConstraint: vi.fn(),
       removeConstraint: vi.fn(),
       updateConstraint: vi.fn(),
+      setFluid: vi.fn(),
       getClientId: vi.fn(() => 'client-1'),
       getClockSync: vi.fn(() => ({})),
       getReconciler: vi.fn(() => ({})),
@@ -720,6 +721,25 @@ describe('NetworkedRapierPlugin', () => {
       };
       // Should not throw even with missing bodies
       (plugin as any).handleConstraintAdded(descriptor);
+    });
+  });
+
+  describe('fluids', () => {
+    it('sends the medium, regions and drag settings to the server', () => {
+      plugin.setFluidMedium({ density: 1.225, velocity: new MockVector3(2, 0, 0) as any });
+      expect(plugin.syncClient.setFluid).toHaveBeenCalledWith({ target: 'medium', settings: { density: 1.225, velocity: { x: 2, y: 0, z: 0 }, damping: undefined } });
+      const pool = {} as any;
+      plugin.bodyToId.set(pool, 'pool');
+      plugin.setFluidRegion(pool, { density: 1000 });
+      expect(plugin.syncClient.setFluid).toHaveBeenCalledWith({ target: 'region', bodyId: 'pool', settings: { density: 1000, velocity: undefined, damping: undefined } });
+      plugin.setFluidDrag(pool, false);
+      expect(plugin.syncClient.setFluid).toHaveBeenCalledWith({ target: 'drag', bodyId: 'pool', settings: false });
+    });
+
+    it('waits for a body id before sending its settings', () => {
+      const body = {} as any;
+      plugin.setFluidDrag(body, { dragCoefficient: 0.3 });
+      expect(plugin.syncClient.setFluid).not.toHaveBeenCalled();
     });
   });
 });

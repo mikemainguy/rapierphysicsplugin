@@ -10,6 +10,8 @@
  * Values are typical room-temperature figures; real materials vary by a few percent.
  */
 export const Density = {
+  /** Helium at sea level, 15 °C: lighter than air, so a helium balloon rises. */
+  HELIUM: 0.169,
   /** Air at sea level, 15 °C. */
   AIR: 1.225,
   /** Loose feathers, as in a pillow: the feathers plus the air between them. Approximate. */

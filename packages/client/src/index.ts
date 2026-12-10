@@ -20,3 +20,5 @@ export type {
 export { Density, defineDensity, densityOf, listDensities } from '@rapierphysicsplugin/shared';
 export type { DensityName } from '@rapierphysicsplugin/shared';
 export { Restitution, Friction, CombineMode } from '@rapierphysicsplugin/shared';
+export type { FluidSettingsInput } from './rapier/fluid-ops.js';
+export type { FluidSettings, BodyFluidSettings } from '@rapierphysicsplugin/shared';

@@ -4,6 +4,7 @@ import type { RoomSnapshot, ComputeBackend } from '@rapierphysicsplugin/shared';
 import { loadRapier, detectSIMDSupport, ComputeBackend as CB } from '@rapierphysicsplugin/shared';
 import { RapierPlugin } from './rapier/plugin.js';
 import { NetworkedRapierPlugin } from './networked/plugin.js';
+import type { FluidSettingsInput } from './rapier/fluid-ops.js';
 
 export interface RapierPhysicsConfig {
   gravity?: Vector3;
@@ -26,6 +27,11 @@ export interface RapierPhysicsConfig {
    * the server warns instead (PhysicsServerOptions.materialWarnings).
    */
   materialWarnings?: boolean;
+  /**
+   * The fluid around everything, e.g. { density: Density.AIR, velocity: wind }.
+   * Default: none (a vacuum). In networked mode it is sent to the room's server.
+   */
+  fluidMedium?: FluidSettingsInput;
   networked?: {
     serverUrl: string;
     roomId: string;
@@ -55,10 +61,11 @@ export async function createPhysicsPlugin(
       },
       scene,
     );
+    if (config.fluidMedium) result.plugin.setFluidMedium(config.fluidMedium);
     return { plugin: result.plugin, snapshot: result.snapshot };
   }
 
-  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity, massRatioWarning: config?.massRatioWarning, materialWarnings: config?.materialWarnings });
+  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity, massRatioWarning: config?.massRatioWarning, materialWarnings: config?.materialWarnings, fluidMedium: config?.fluidMedium });
   scene.enablePhysics(gravity, plugin);
   return { plugin };
 }

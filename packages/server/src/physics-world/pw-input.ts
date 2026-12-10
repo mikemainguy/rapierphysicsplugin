@@ -38,6 +38,7 @@ export function applyInput(ctx: PhysicsWorldContext, action: InputAction): void 
             new ctx.rapier.Vector3(action.data.torque.x, action.data.torque.y, action.data.torque.z),
             true,
           );
+          ctx.forcedBodies.add(body.handle);
         }
       }
       break;

@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
+  SetFluidMessage,
   BodyDescriptor,
   CollisionEventData,
   ConstraintDescriptor,
@@ -11,6 +12,8 @@ import type {
   PointProximityRequest,
 } from '@rapierphysicsplugin/shared';
 import {
+  validFluidSettings,
+  validBodyFluidSettings,
   BROADCAST_INTERVAL,
   MessageType,
   encodeMessage,
@@ -247,6 +250,25 @@ export class Room {
       type: MessageType.REMOVE_CONSTRAINT,
       constraintId,
     }));
+  }
+
+  /** Applies a client's fluid settings to the room's world (validated; throws a RangeError if invalid). */
+  setFluid(message: SetFluidMessage): void {
+    switch (message.target) {
+      case 'medium':
+        this.physicsWorld.setFluidMedium(message.settings === null ? null : validFluidSettings(message.settings));
+        break;
+      case 'region':
+        if (typeof message.bodyId !== 'string') throw new RangeError('Fluid region needs a bodyId');
+        this.physicsWorld.setFluidRegion(message.bodyId, message.settings === null ? null : validFluidSettings(message.settings));
+        break;
+      case 'drag':
+        if (typeof message.bodyId !== 'string') throw new RangeError('Fluid drag needs a bodyId');
+        this.physicsWorld.setFluidDrag(message.bodyId, message.settings === null ? null : validBodyFluidSettings(message.settings));
+        break;
+      default:
+        throw new RangeError(`Unknown fluid target "${String((message as { target: unknown }).target)}"`);
+    }
   }
 
   updateConstraint(constraintId: string, updates: ConstraintUpdates): void {

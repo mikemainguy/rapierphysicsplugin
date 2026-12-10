@@ -23,6 +23,14 @@ export interface PhysicsWorldContext {
   combineModeWarned: boolean;
   /** Bodies with explicit combine modes; bodies not listed use Babylon's defaults. */
   bodyCombineModes: Map<string, { friction?: number; restitution?: number }>;
+  /** The fluid around everything (air), or null for a vacuum. */
+  fluidMedium: import('@rapierphysicsplugin/shared').FluidSettings | null;
+  /** Fluid regions by body id; kept even before the body exists, as messages may arrive first. */
+  fluidRegions: Map<string, import('@rapierphysicsplugin/shared').FluidSettings>;
+  /** Per-body fluid settings by body id. */
+  fluidBodies: Map<string, import('@rapierphysicsplugin/shared').BodyFluidSettings>;
+  /** Rigid-body handles given a force this step; their forces are cleared after it. */
+  forcedBodies: Set<number>;
   bodyMap: Map<string, RAPIER.RigidBody>;
   colliderMap: Map<string, RAPIER.Collider[]>;
   colliderHandleToBodyId: Map<number, string>;

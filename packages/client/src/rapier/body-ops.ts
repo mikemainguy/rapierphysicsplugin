@@ -543,12 +543,14 @@ export function applyForce(state: RapierPluginState, body: PhysicsBody, force: V
       new state.rapier.Vector3(location.x, location.y, location.z),
       true
     );
+    state.forcedBodies.add(rb.handle);
   });
 }
 
 export function applyTorque(state: RapierPluginState, body: PhysicsBody, torque: Vector3, instanceIndex?: number): void {
   forEachRigidBody(state, body, instanceIndex, (rb) => {
     rb.addTorque(new state.rapier.Vector3(torque.x, torque.y, torque.z), true);
+    state.forcedBodies.add(rb.handle);
   });
 }
 
