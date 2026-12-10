@@ -466,6 +466,21 @@ describe('buildDescriptor', () => {
     expect(desc!.restitution).toBe(0.7);
   });
 
+  it('sends trigger shapes as triggers, so the server does not build them solid', () => {
+    const pending = {
+      motionType: PhysicsMotionType.STATIC,
+      position: makeBjsVector3(0, 0, 0),
+      orientation: makeBjsQuaternion(0, 0, 0, 1),
+    };
+    const shapeInfo = { type: PhysicsShapeType.BOX as any, options: { extents: makeBjsVector3(1, 1, 1) } };
+    const trigger = makeMockShape();
+    state.triggerShapes.add(trigger);
+    const solid = makeMockShape();
+
+    expect(buildDescriptor(state, makeMockBody('water'), 'water', pending, shapeInfo, trigger)!.isTrigger).toBe(true);
+    expect(buildDescriptor(state, makeMockBody('floor'), 'floor', pending, shapeInfo, solid)!.isTrigger).toBeUndefined();
+  });
+
   it('should prefer mass override over rb.mass()', () => {
     const body = makeMockBody('override');
     const shape = makeMockShape();

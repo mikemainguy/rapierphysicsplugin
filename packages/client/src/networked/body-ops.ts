@@ -225,6 +225,8 @@ export function buildDescriptor(
     restitution: material.restitution,
     frictionCombine: material.frictionCombine,
     restitutionCombine: material.restitutionCombine,
+    // Without this the server builds a solid body: water regions become floors.
+    isTrigger: state.triggerShapes.has(shape) || undefined,
     ownerId: owned ? (state.syncClient.getClientId() ?? '__self__') : undefined,
   };
 }
