@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { PhysicsMotionType, PhysicsShapeType, Vector3 } from '@babylonjs/core';
+import { PhysicsMotionType, PhysicsShapeType, Vector3, Mesh, NullEngine, Scene, VertexData } from '@babylonjs/core';
 import type { BoxShapeParams, SphereShapeParams, CapsuleShapeParams, CylinderShapeParams, MeshShapeParams, ConvexHullShapeParams, HeightfieldShapeParams, ContainerShapeParams } from '@rapierphysicsplugin/shared';
 import type { NetworkedPluginState } from '../types.js';
 import {
@@ -540,6 +540,20 @@ describe('buildDescriptor', () => {
   });
 });
 
+let _scene: Scene | null = null;
+function scene(): Scene {
+  _scene ??= new Scene(new NullEngine());
+  return _scene;
+}
+function triangleMesh(): Mesh {
+  const m = new Mesh('tri', scene());
+  const vd = new VertexData();
+  vd.positions = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+  vd.indices = [0, 1, 2];
+  vd.applyToMesh(m);
+  return m;
+}
+
 describe('shapeInfoToDescriptor', () => {
   it('should convert BOX shape', () => {
     const desc = shapeInfoToDescriptor({
@@ -590,9 +604,15 @@ describe('shapeInfoToDescriptor', () => {
       },
     });
 
-    expect(desc!.type).toBe('capsule');
-    expect((desc!.params as CapsuleShapeParams).halfHeight).toBeCloseTo(2);
-    expect((desc!.params as CapsuleShapeParams).radius).toBe(0.3);
+    // Runs from y=0 to y=4, so it is centred at y=2 in the body: sent as a
+    // one-child container carrying that offset (same as Havok's placement).
+    expect(desc!.type).toBe('container');
+    const [child] = (desc!.params as ContainerShapeParams).children;
+    expect(child.shape.type).toBe('capsule');
+    expect((child.shape.params as CapsuleShapeParams).halfHeight).toBeCloseTo(2);
+    expect((child.shape.params as CapsuleShapeParams).radius).toBe(0.3);
+    expect(child.translation).toEqual({ x: 0, y: 2, z: 0 });
+    expect(child.rotation).toBeUndefined();
   });
 
   it('should convert CYLINDER shape', () => {
@@ -614,10 +634,7 @@ describe('shapeInfoToDescriptor', () => {
     const desc = shapeInfoToDescriptor({
       type: PhysicsShapeType.MESH,
       options: {
-        mesh: {
-          getVerticesData: vi.fn(() => [0, 0, 0, 1, 0, 0, 0, 1, 0]),
-          getIndices: vi.fn(() => [0, 1, 2]),
-        } as any,
+        mesh: triangleMesh(),
       },
     });
 
@@ -637,10 +654,7 @@ describe('shapeInfoToDescriptor', () => {
     expect(shapeInfoToDescriptor({
       type: PhysicsShapeType.MESH,
       options: {
-        mesh: {
-          getVerticesData: vi.fn(() => null),
-          getIndices: vi.fn(() => null),
-        } as any,
+        mesh: new Mesh('empty', scene()),
       },
     })).toBeNull();
   });
@@ -649,9 +663,7 @@ describe('shapeInfoToDescriptor', () => {
     const desc = shapeInfoToDescriptor({
       type: PhysicsShapeType.CONVEX_HULL,
       options: {
-        mesh: {
-          getVerticesData: vi.fn(() => [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
-        } as any,
+        mesh: triangleMesh(),
       },
     });
 
@@ -680,7 +692,9 @@ describe('shapeInfoToDescriptor', () => {
     });
 
     expect(desc!.type).toBe('heightfield');
-    expect((desc!.params as HeightfieldShapeParams).heights).toBe(heights);
+    // Babylon's layout (row per z from max Z) reordered to Rapier's column-major
+    // layout (x sample * numSamplesZ + z sample, z increasing).
+    expect((desc!.params as HeightfieldShapeParams).heights).toEqual(new Float32Array([2, 0, 3, 1]));
     expect((desc!.params as HeightfieldShapeParams).numSamplesX).toBe(2);
     expect((desc!.params as HeightfieldShapeParams).numSamplesZ).toBe(2);
     expect((desc!.params as HeightfieldShapeParams).sizeX).toBe(10);

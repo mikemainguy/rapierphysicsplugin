@@ -1,52 +1,113 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import {
-  PhysicsShapeType,
-} from '@babylonjs/core';
-import type {
-  PhysicsBody,
-  PhysicsShape,
-} from '@babylonjs/core';
+import { PhysicsShapeType } from '@babylonjs/core';
+import type { PhysicsBody } from '@babylonjs/core';
+import type { Vec3, Quat } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
+import { composePose, rotateVec } from './shape-resolve.js';
 
-type GeoResult = { positions: Float32Array; indices: Uint32Array } | {};
+type Geo = { positions: Float32Array; indices: Uint32Array };
+type GeoResult = Geo | {};
 
+/**
+ * Debug geometry of a body's collision shape in body space (what Babylon's
+ * PhysicsViewer draws). Built from each shape's description and its offset in
+ * the body, so shapes with a centre, rotation or capsule axis, and container
+ * children, are drawn where they collide. Always returns fresh arrays.
+ */
 export function getBodyGeometry(state: RapierPluginState, body: PhysicsBody): GeoResult {
   const shape = state.bodyToShape.get(body);
   if (!shape) return {};
+  const colliders = state.bodyToColliders.get(body) ?? [];
 
-  const shapeType = state.shapeTypeMap.get(shape);
-  if (shapeType === undefined) return {};
+  const parts: Geo[] = [];
+  const addPart = (desc: RAPIER.ColliderDesc, t: Vec3, r: Quat, collider?: RAPIER.Collider) => {
+    const geo = geometryFromShape(state.rapier, desc.shape, collider);
+    if (geo) parts.push(transformGeo(geo, t, r));
+  };
 
-  const colliders = state.bodyToColliders.get(body);
-  if (!colliders || colliders.length === 0) return {};
-
-  switch (shapeType) {
-    case PhysicsShapeType.BOX:
-      return boxGeo(colliders[0]);
-    case PhysicsShapeType.SPHERE:
-      return sphereGeo(colliders[0]);
-    case PhysicsShapeType.CAPSULE:
-      return capsuleGeo(colliders[0]);
-    case PhysicsShapeType.CYLINDER:
-      return cylinderGeo(colliders[0]);
-    case PhysicsShapeType.MESH: {
-      const raw = state.shapeRawData.get(shape);
-      if (raw?.vertices && raw?.indices) return { positions: raw.vertices, indices: raw.indices };
-      return {};
+  if (state.shapeTypeMap.get(shape) === PhysicsShapeType.CONTAINER) {
+    let k = 0; // colliders are created in child order, skipping children without a description
+    for (const entry of state.compoundChildren.get(shape) ?? []) {
+      const desc = state.shapeToColliderDesc.get(entry.child);
+      if (!desc) continue;
+      const pose = composePose(entry.translation, entry.rotation, desc.translation, desc.rotation);
+      addPart(desc, pose.translation, pose.rotation, colliders[k++]);
     }
-    case PhysicsShapeType.CONVEX_HULL:
-      return convexHullGeo(colliders[0], shape, state);
-    case PhysicsShapeType.HEIGHTFIELD:
-      return heightfieldGeo(shape, state);
-    case PhysicsShapeType.CONTAINER:
-      return containerGeo(body, shape, state);
+  } else {
+    const desc = state.shapeToColliderDesc.get(shape);
+    if (desc) addPart(desc, desc.translation, desc.rotation, colliders[0]);
+  }
+  return mergeGeo(parts);
+}
+
+/**
+ * Geometry of a Rapier shape centred on its own origin. A convex hull's
+ * triangles come from the built collider when one is given; without it only
+ * the hull's input points are returned (enough for bounds).
+ */
+export function geometryFromShape(rapier: typeof RAPIER, shape: RAPIER.Shape, collider?: RAPIER.Collider): Geo | null {
+  switch (shape.type) {
+    case rapier.ShapeType.Cuboid:
+      return boxGeo((shape as RAPIER.Cuboid).halfExtents);
+    case rapier.ShapeType.Ball:
+      return sphereGeo((shape as RAPIER.Ball).radius);
+    case rapier.ShapeType.Capsule: {
+      const c = shape as RAPIER.Capsule;
+      return capsuleGeo(c.radius, c.halfHeight);
+    }
+    case rapier.ShapeType.Cylinder: {
+      const c = shape as RAPIER.Cylinder;
+      return cylinderGeo(c.radius, c.halfHeight);
+    }
+    case rapier.ShapeType.ConvexPolyhedron: {
+      const verts = collider?.vertices();
+      const idx = collider?.indices();
+      if (verts && idx && verts.length > 0 && idx.length > 0) return { positions: new Float32Array(verts), indices: new Uint32Array(idx) };
+      return { positions: new Float32Array((shape as RAPIER.ConvexPolyhedron).vertices), indices: new Uint32Array(0) };
+    }
+    case rapier.ShapeType.TriMesh: {
+      const m = shape as RAPIER.TriMesh;
+      return { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.indices) };
+    }
+    case rapier.ShapeType.HeightField: {
+      const h = shape as RAPIER.Heightfield;
+      return heightfieldGeo(h.heights, h.nrows, h.ncols, h.scale.x, h.scale.z);
+    }
     default:
-      return {};
+      return null;
   }
 }
 
-export function boxGeo(collider: RAPIER.Collider): { positions: Float32Array; indices: Uint32Array } {
-  const he = collider.halfExtents();
+function transformGeo(geo: Geo, t: Vec3, r: Quat): Geo {
+  const identity = r.x === 0 && r.y === 0 && r.z === 0;
+  const p = geo.positions;
+  for (let i = 0; i < p.length; i += 3) {
+    let v = { x: p[i], y: p[i + 1], z: p[i + 2] };
+    if (!identity) v = rotateVec(r, v);
+    p[i] = v.x + t.x; p[i + 1] = v.y + t.y; p[i + 2] = v.z + t.z;
+  }
+  return geo;
+}
+
+function mergeGeo(parts: Geo[]): GeoResult {
+  if (parts.length === 0) return {};
+  if (parts.length === 1) return parts[0];
+  let totalV = 0, totalI = 0;
+  for (const g of parts) { totalV += g.positions.length; totalI += g.indices.length; }
+  const positions = new Float32Array(totalV);
+  const indices = new Uint32Array(totalI);
+  let vOff = 0, iOff = 0;
+  for (const g of parts) {
+    const base = vOff / 3;
+    positions.set(g.positions, vOff);
+    for (let j = 0; j < g.indices.length; j++) indices[iOff + j] = g.indices[j] + base;
+    vOff += g.positions.length;
+    iOff += g.indices.length;
+  }
+  return { positions, indices };
+}
+
+export function boxGeo(he: Vec3): Geo {
   const hx = he.x, hy = he.y, hz = he.z;
   const positions = new Float32Array([
     -hx, -hy, -hz,   hx, -hy, -hz,   hx,  hy, -hz,  -hx,  hy, -hz,
@@ -63,8 +124,7 @@ export function boxGeo(collider: RAPIER.Collider): { positions: Float32Array; in
   return { positions, indices };
 }
 
-export function sphereGeo(collider: RAPIER.Collider): { positions: Float32Array; indices: Uint32Array } {
-  const r = collider.radius();
+export function sphereGeo(r: number): Geo {
   const seg = 16, rings = 12;
   const positions = new Float32Array((rings + 1) * (seg + 1) * 3);
   let vi = 0;
@@ -91,9 +151,7 @@ export function sphereGeo(collider: RAPIER.Collider): { positions: Float32Array;
   return { positions, indices };
 }
 
-export function capsuleGeo(collider: RAPIER.Collider): { positions: Float32Array; indices: Uint32Array } {
-  const r = collider.radius();
-  const hh = collider.halfHeight();
+export function capsuleGeo(r: number, hh: number): Geo {
   const seg = 16, hemiRings = 8;
   const totalRings = hemiRings * 2;
   const positions = new Float32Array((totalRings + 1) * (seg + 1) * 3);
@@ -122,9 +180,7 @@ export function capsuleGeo(collider: RAPIER.Collider): { positions: Float32Array
   return { positions, indices };
 }
 
-export function cylinderGeo(collider: RAPIER.Collider): { positions: Float32Array; indices: Uint32Array } {
-  const r = collider.radius();
-  const hh = collider.halfHeight();
+export function cylinderGeo(r: number, hh: number): Geo {
   const seg = 16;
   const positions = new Float32Array((2 + 2 * (seg + 1)) * 3);
   let vi = 0;
@@ -158,37 +214,18 @@ export function cylinderGeo(collider: RAPIER.Collider): { positions: Float32Arra
   return { positions, indices };
 }
 
-export function convexHullGeo(collider: RAPIER.Collider, shape: PhysicsShape, state: RapierPluginState): GeoResult {
-  // Try Rapier's built-in vertex/index extraction
-  const verts = (collider as any).vertices?.() as Float32Array | undefined;
-  const idx = (collider as any).indices?.() as Uint32Array | undefined;
-  if (verts && idx && verts.length > 0 && idx.length > 0) {
-    return { positions: new Float32Array(verts), indices: new Uint32Array(idx) };
-  }
-  // Fallback: use raw vertices (no triangulation available)
-  const raw = state.shapeRawData.get(shape);
-  if (raw?.vertices) return { positions: raw.vertices, indices: new Uint32Array(0) };
-  return {};
-}
-
-export function heightfieldGeo(shape: PhysicsShape, state: RapierPluginState): GeoResult {
-  const raw = state.shapeRawData.get(shape);
-  if (!raw?.heights || raw.nrows === undefined || raw.ncols === undefined) return {};
-  const nrows = raw.nrows, ncols = raw.ncols;
-  const sizeX = raw.sizeX ?? 1, sizeZ = raw.sizeZ ?? 1;
-  // nrows = Z cells, ncols = X cells
+/** Heights are column-major (x sample * (nrows + 1) + z sample); the field is centred on the origin. */
+export function heightfieldGeo(heights: Float32Array, nrows: number, ncols: number, sizeX: number, sizeZ: number): Geo {
   const numX = ncols + 1, numZ = nrows + 1;
-
   const positions = new Float32Array(numX * numZ * 3);
   let vi = 0;
   for (let z = 0; z < numZ; z++) {
     for (let x = 0; x < numX; x++) {
       positions[vi++] = (x / ncols - 0.5) * sizeX;
-      positions[vi++] = raw.heights[x * numZ + z]; // column-major access
+      positions[vi++] = heights[x * numZ + z];
       positions[vi++] = (z / nrows - 0.5) * sizeZ;
     }
   }
-
   const indices = new Uint32Array(nrows * ncols * 6);
   let ii = 0;
   for (let z = 0; z < nrows; z++) {
@@ -199,77 +236,4 @@ export function heightfieldGeo(shape: PhysicsShape, state: RapierPluginState): G
     }
   }
   return { positions, indices };
-}
-
-export function containerGeo(body: PhysicsBody, shape: PhysicsShape, state: RapierPluginState): GeoResult {
-  const children = state.compoundChildren.get(shape);
-  const colliders = state.bodyToColliders.get(body);
-  if (!children || !colliders || children.length === 0) return {};
-
-  const parts: Array<{ positions: Float32Array; indices: Uint32Array }> = [];
-  for (let i = 0; i < children.length && i < colliders.length; i++) {
-    const geo = colliderGeo(colliders[i], children[i].child, state);
-    if (!geo) continue;
-
-    const t = children[i].translation;
-    const r = children[i].rotation;
-    if (t || r) {
-      const p = geo.positions;
-      for (let v = 0; v < p.length; v += 3) {
-        let x = p[v], y = p[v + 1], z = p[v + 2];
-        if (r) {
-          const qx = r.x, qy = r.y, qz = r.z, qw = r.w;
-          const ix = qw * x + qy * z - qz * y;
-          const iy = qw * y + qz * x - qx * z;
-          const iz = qw * z + qx * y - qy * x;
-          const iw = -qx * x - qy * y - qz * z;
-          x = ix * qw + iw * -qx + iy * -qz - iz * -qy;
-          y = iy * qw + iw * -qy + iz * -qx - ix * -qz;
-          z = iz * qw + iw * -qz + ix * -qy - iy * -qx;
-        }
-        if (t) { x += t.x; y += t.y; z += t.z; }
-        p[v] = x; p[v + 1] = y; p[v + 2] = z;
-      }
-    }
-    parts.push(geo);
-  }
-
-  if (parts.length === 0) return {};
-  if (parts.length === 1) return parts[0];
-
-  let totalV = 0, totalI = 0;
-  for (const g of parts) { totalV += g.positions.length; totalI += g.indices.length; }
-  const positions = new Float32Array(totalV);
-  const indices = new Uint32Array(totalI);
-  let vOff = 0, iOff = 0, baseV = 0;
-  for (const g of parts) {
-    positions.set(g.positions, vOff);
-    for (let j = 0; j < g.indices.length; j++) indices[iOff + j] = g.indices[j] + baseV;
-    vOff += g.positions.length;
-    iOff += g.indices.length;
-    baseV += g.positions.length / 3;
-  }
-  return { positions, indices };
-}
-
-export function colliderGeo(collider: RAPIER.Collider, childShape: PhysicsShape, state: RapierPluginState): { positions: Float32Array; indices: Uint32Array } | null {
-  const st = collider.shapeType();
-  const R = state.rapier;
-  if (st === R.ShapeType.Cuboid) return boxGeo(collider);
-  if (st === R.ShapeType.Ball) return sphereGeo(collider);
-  if (st === R.ShapeType.Capsule) return capsuleGeo(collider);
-  if (st === R.ShapeType.Cylinder) return cylinderGeo(collider);
-  if (st === R.ShapeType.ConvexPolyhedron) {
-    const g = convexHullGeo(collider, childShape, state);
-    return 'positions' in g ? g as { positions: Float32Array; indices: Uint32Array } : null;
-  }
-  if (st === R.ShapeType.TriMesh) {
-    const raw = state.shapeRawData.get(childShape);
-    if (raw?.vertices && raw?.indices) return { positions: raw.vertices, indices: raw.indices };
-  }
-  if (st === R.ShapeType.HeightField) {
-    const g = heightfieldGeo(childShape, state);
-    return 'positions' in g ? g as { positions: Float32Array; indices: Uint32Array } : null;
-  }
-  return null;
 }

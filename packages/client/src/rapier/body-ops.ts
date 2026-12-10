@@ -110,7 +110,8 @@ export function initBodyInstances(
 
   state.bodyToInstanceRigidBodies.set(body, rigidBodies);
   state.bodyToInstanceColliders.set(body, rigidBodies.map(() => []));
-  (body as any)._pluginDataInstances = { count };
+  // Babylon reads this as one entry per instance (numInstances, iterateOverAllInstances, dispose).
+  (body as any)._pluginDataInstances = Array.from({ length: count }, () => ({}));
 
   // Also store a dummy single body entry so shape-ops and other code that checks bodyToRigidBody can find the body
   if (!state.bodyToRigidBody.has(body) && rigidBodies.length > 0) {
@@ -153,8 +154,8 @@ export function updateBodyInstances(
 
   // Add new instances
   if (newCount > oldCount) {
-    const pluginData = (body as any)._pluginDataInstances;
-    const motionType = pluginData?._motionType ?? PhysicsMotionType.DYNAMIC;
+    // New instances share the body's motion type (read from an existing instance).
+    const motionType = instances.length > 0 ? getMotionType(state, body, 0) : PhysicsMotionType.DYNAMIC;
 
     // Clone colliders from instance 0 if available
     const templateColliders = instanceColliders[0] ?? [];
@@ -179,10 +180,8 @@ export function updateBodyInstances(
       // Clone colliders from template
       const newCols: RAPIER.Collider[] = [];
       for (const templateCol of templateColliders) {
-        const shape = templateCol.shape;
-        const desc = rebuildColliderDesc(state, shape);
-        if (desc) {
-          const col = state.world.createCollider(desc, rb);
+        const col = cloneCollider(state, templateCol, rb);
+        if (col) {
           state.colliderHandleToBody.set(col.handle, body);
           newCols.push(col);
         }
@@ -205,8 +204,10 @@ export function updateBodyInstances(
     rb.setRotation(new state.rapier.Quaternion(q.x, q.y, q.z, q.w), true);
   }
 
-  if ((body as any)._pluginDataInstances) {
-    (body as any)._pluginDataInstances.count = newCount;
+  const perInstance = (body as any)._pluginDataInstances as object[] | undefined;
+  if (Array.isArray(perInstance)) {
+    perInstance.length = Math.min(perInstance.length, newCount);
+    while (perInstance.length < newCount) perInstance.push({});
   }
 }
 
@@ -230,9 +231,38 @@ export function rebuildColliderDesc(state: RapierPluginState, shape: RAPIER.Shap
       if (vertices) return RAPIER.ColliderDesc.convexHull(new Float32Array(vertices));
       return null;
     }
+    case RAPIER.ShapeType.TriMesh: {
+      const m = shape as RAPIER.TriMesh;
+      return RAPIER.ColliderDesc.trimesh(new Float32Array(m.vertices), new Uint32Array(m.indices));
+    }
+    case RAPIER.ShapeType.HeightField: {
+      const h = shape as RAPIER.Heightfield;
+      return RAPIER.ColliderDesc.heightfield(h.nrows, h.ncols, new Float32Array(h.heights), h.scale, h.flags);
+    }
     default:
       return null;
   }
+}
+
+/**
+ * A copy of `template` on another rigid body (thin instances): same shape,
+ * same offset within the body, same material, density, trigger flag,
+ * collision groups and events.
+ */
+export function cloneCollider(state: RapierPluginState, template: RAPIER.Collider, rb: RAPIER.RigidBody): RAPIER.Collider | null {
+  const desc = rebuildColliderDesc(state, template.shape);
+  if (!desc) return null;
+  const t = template.translationWrtParent();
+  const r = template.rotationWrtParent();
+  if (t) desc.setTranslation(t.x, t.y, t.z);
+  if (r) desc.setRotation(r);
+  desc.setFriction(template.friction());
+  desc.setRestitution(template.restitution());
+  desc.setDensity(template.density());
+  desc.setSensor(template.isSensor());
+  desc.setCollisionGroups(template.collisionGroups());
+  desc.setActiveEvents(template.activeEvents());
+  return state.world.createCollider(desc, rb);
 }
 
 export function disposeBody(state: RapierPluginState, body: PhysicsBody): void {
@@ -250,7 +280,7 @@ export function disposeBody(state: RapierPluginState, body: PhysicsBody): void {
     }
     state.bodyToInstanceRigidBodies.delete(body);
     state.bodyToInstanceColliders.delete(body);
-    (body as any)._pluginDataInstances = undefined;
+    (body as any)._pluginDataInstances = [];
   }
 
   const rb = state.bodyToRigidBody.get(body);

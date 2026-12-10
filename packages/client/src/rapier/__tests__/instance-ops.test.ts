@@ -225,7 +225,7 @@ describe('initBodyInstances', () => {
     const mesh = makeMockMesh([[0, 0, 0], [1, 0, 0]]);
 
     initBodyInstances(state, body, PhysicsMotionType.DYNAMIC, mesh);
-    expect(body._pluginDataInstances).toEqual({ count: 2 });
+    expect(body._pluginDataInstances).toEqual([{}, {}]);
   });
 
   it('initializes bodyToInstanceColliders with empty arrays', () => {
@@ -572,7 +572,7 @@ describe('disposeBody with instances', () => {
 
   it('clears _pluginDataInstances on body', () => {
     const body = makeMockBody('inst');
-    body._pluginDataInstances = { count: 2 };
+    body._pluginDataInstances = [{}, {}];
     const rb0 = makeMockRigidBody();
 
     state.bodyToInstanceRigidBodies.set(body, [rb0]);
@@ -582,7 +582,7 @@ describe('disposeBody with instances', () => {
 
     disposeBody(state, body);
 
-    expect(body._pluginDataInstances).toBeUndefined();
+    expect(body._pluginDataInstances).toEqual([]);
   });
 
   it('single-body dispose is completely unchanged', () => {

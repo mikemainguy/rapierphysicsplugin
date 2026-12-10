@@ -9,129 +9,47 @@ import type {
   Quaternion,
 } from '@babylonjs/core';
 import type { RapierPluginState } from './types.js';
-import { rebuildColliderDesc } from './body-ops.js';
+import type { ShapeDescriptor, Vec3, Quat } from '@rapierphysicsplugin/shared';
+import type { ShapeRawData } from './types.js';
+import { cloneCollider } from './body-ops.js';
+import { resolveShape, colliderDescFromDescriptor, composePose, rotateVec } from './shape-resolve.js';
+import { geometryFromShape } from './geometry-ops.js';
 
 export function initShape(state: RapierPluginState, shape: PhysicsShape, type: PhysicsShapeType, options: PhysicsShapeParameters): void {
-  let colliderDesc: RAPIER.ColliderDesc;
+  let colliderDesc: RAPIER.ColliderDesc | null = null;
 
-  switch (type) {
-    case PhysicsShapeType.BOX: {
-      const ext = options.extents ?? new Vector3(1, 1, 1);
-      colliderDesc = state.rapier.ColliderDesc.cuboid(ext.x / 2, ext.y / 2, ext.z / 2);
-      break;
-    }
-    case PhysicsShapeType.SPHERE: {
-      const r = options.radius ?? 0.5;
-      colliderDesc = state.rapier.ColliderDesc.ball(r);
-      break;
-    }
-    case PhysicsShapeType.CAPSULE: {
-      const pointA = options.pointA ?? new Vector3(0, 0, 0);
-      const pointB = options.pointB ?? new Vector3(0, 1, 0);
-      const halfHeight = Vector3.Distance(pointA, pointB) / 2;
-      const radius = options.radius ?? 0.5;
-      colliderDesc = state.rapier.ColliderDesc.capsule(halfHeight, radius);
-      break;
-    }
-    case PhysicsShapeType.CYLINDER: {
-      const pointA = options.pointA ?? new Vector3(0, 0, 0);
-      const pointB = options.pointB ?? new Vector3(0, 1, 0);
-      const halfHeight = Vector3.Distance(pointA, pointB) / 2;
-      const radius = options.radius ?? 0.5;
-      colliderDesc = state.rapier.ColliderDesc.cylinder(halfHeight, radius);
-      break;
-    }
-    case PhysicsShapeType.MESH: {
-      const mesh = options.mesh;
-      if (mesh) {
-        const positions = mesh.getVerticesData('position');
-        const indices = mesh.getIndices();
-        if (positions && indices) {
-          const verts = new Float32Array(positions);
-          const idx = new Uint32Array(indices);
-          colliderDesc = state.rapier.ColliderDesc.trimesh(verts, idx);
-          state.shapeRawData.set(shape, { vertices: verts, indices: idx });
-        } else {
-          colliderDesc = state.rapier.ColliderDesc.ball(0.5);
-        }
-      } else {
-        colliderDesc = state.rapier.ColliderDesc.ball(0.5);
+  if (type === PhysicsShapeType.CONTAINER) {
+    // Placeholder; a container's colliders come from its children.
+    colliderDesc = state.rapier.ColliderDesc.ball(0.001);
+  } else {
+    const resolved = resolveShape(type, options);
+    if (resolved) {
+      colliderDesc = colliderDescFromDescriptor(state.rapier, resolved.descriptor);
+      if (colliderDesc) {
+        const { translation: t, rotation: r } = resolved;
+        if (t) colliderDesc.setTranslation(t.x, t.y, t.z);
+        if (r) colliderDesc.setRotation(new state.rapier.Quaternion(r.x, r.y, r.z, r.w));
+        const raw = rawDataFor(resolved.descriptor);
+        if (raw) state.shapeRawData.set(shape, raw);
       }
-      break;
     }
-    case PhysicsShapeType.CONVEX_HULL: {
-      const mesh = options.mesh;
-      if (mesh) {
-        const positions = mesh.getVerticesData('position');
-        if (positions) {
-          const verts = new Float32Array(positions);
-          const desc = state.rapier.ColliderDesc.convexHull(verts);
-          colliderDesc = desc ?? state.rapier.ColliderDesc.ball(0.5);
-          state.shapeRawData.set(shape, { vertices: verts });
-        } else {
-          colliderDesc = state.rapier.ColliderDesc.ball(0.5);
-        }
-      } else {
-        colliderDesc = state.rapier.ColliderDesc.ball(0.5);
-      }
-      break;
-    }
-    case PhysicsShapeType.CONTAINER: {
-      colliderDesc = state.rapier.ColliderDesc.ball(0.001);
-      break;
-    }
-    case PhysicsShapeType.HEIGHTFIELD: {
-      let heights = options.heightFieldData;
-      let numSamplesX = options.numHeightFieldSamplesX ?? 2;
-      let numSamplesZ = options.numHeightFieldSamplesZ ?? 2;
-      let sizeX = options.heightFieldSizeX ?? 1;
-      let sizeZ = options.heightFieldSizeZ ?? 1;
-
-      // Support PhysicsShapeGroundMesh: extract height data from groundMesh
-      if (!heights && options.groundMesh) {
-        const gm = options.groundMesh as any;
-        const subdivX = (gm._subdivisionsX ?? gm.subdivisionsX ?? 1) + 1;
-        const subdivZ = (gm._subdivisionsY ?? gm.subdivisionsY ?? 1) + 1;
-        numSamplesX = subdivX;
-        numSamplesZ = subdivZ;
-        const positions = gm.getVerticesData('position');
-        if (positions) {
-          heights = new Float32Array(subdivX * subdivZ);
-          for (let z = 0; z < subdivZ; z++) {
-            for (let x = 0; x < subdivX; x++) {
-              const bjsRow = (subdivZ - 1) - z; // BJS row 0 = max Z; Rapier col 0 = min Z
-              const idx = (bjsRow * subdivX + x) * 3;
-              heights[x * subdivZ + z] = positions[idx + 1]; // y component (column-major for Rapier)
-            }
-          }
-          const bb = gm.getBoundingInfo().boundingBox;
-          sizeX = bb.maximum.x - bb.minimum.x;
-          sizeZ = bb.maximum.z - bb.minimum.z;
-        }
-      }
-
-      const nrows = numSamplesZ - 1; // nrows = cells along Z axis
-      const ncols = numSamplesX - 1; // ncols = cells along X axis
-      if (heights) {
-        colliderDesc = state.rapier.ColliderDesc.heightfield(
-          nrows,
-          ncols,
-          heights,
-          new state.rapier.Vector3(sizeX, 1, sizeZ),
-          state.rapier.HeightFieldFlags.FIX_INTERNAL_EDGES
-        );
-        state.shapeRawData.set(shape, { heights, nrows, ncols, sizeX, sizeZ });
-      } else {
-        colliderDesc = state.rapier.ColliderDesc.ball(0.5);
-      }
-      break;
-    }
-    default:
-      colliderDesc = state.rapier.ColliderDesc.ball(0.5);
   }
 
-  state.shapeToColliderDesc.set(shape, colliderDesc);
+  // Shapes that cannot be built (no mesh, degenerate hull, missing heightfield
+  // data) fall back to a small ball so the body still exists.
+  state.shapeToColliderDesc.set(shape, colliderDesc ?? state.rapier.ColliderDesc.ball(0.5));
   state.shapeTypeMap.set(shape, type);
+}
+
+function rawDataFor(desc: ShapeDescriptor): ShapeRawData | null {
+  const p = desc.params as Record<string, any>;
+  switch (desc.type) {
+    case 'mesh': return { vertices: p.vertices, indices: p.indices };
+    case 'convex_hull': return { vertices: p.vertices };
+    case 'heightfield':
+      return { heights: p.heights, nrows: p.numSamplesZ - 1, ncols: p.numSamplesX - 1, sizeX: p.sizeX, sizeZ: p.sizeZ };
+    default: return null;
+  }
 }
 
 export function setShape(state: RapierPluginState, body: PhysicsBody, shape: Nullable<PhysicsShape>): void {
@@ -183,10 +101,8 @@ export function setShape(state: RapierPluginState, body: PhysicsBody, shape: Nul
         instanceColliders[i] = [collider];
         continue;
       }
-      const instDesc = rebuildColliderDesc(state, collider.shape);
-      if (!instDesc) continue;
-      const instCollider = state.world.createCollider(instDesc, instRb);
-      applyShapePropertiesToCollider(state, instCollider, shape);
+      const instCollider = cloneCollider(state, collider, instRb);
+      if (!instCollider) continue;
       state.colliderHandleToBody.set(instCollider.handle, body);
       instanceColliders[i] = [instCollider];
     }
@@ -288,34 +204,77 @@ export function getNumChildren(state: RapierPluginState, shape: PhysicsShape): n
   return state.compoundChildren.get(shape)?.length ?? 0;
 }
 
+/** Bounding box of a shape in its own (body) space, as Babylon's Havok plugin reports it. */
 export function getBoundingBox(state: RapierPluginState, shape: PhysicsShape): BoundingBox {
-  const colliders = getCollidersForShape(state, shape);
-  if (colliders.length === 0) {
-    return new BoundingBox(new Vector3(-0.5, -0.5, -0.5), new Vector3(0.5, 0.5, 0.5));
-  }
-  return computeColliderBoundingBox(state, colliders[0]);
+  const box = shapeLocalAabb(state, shape);
+  if (!box) return new BoundingBox(new Vector3(-0.5, -0.5, -0.5), new Vector3(0.5, 0.5, 0.5));
+  return new BoundingBox(box.min, box.max);
 }
 
+/** The body's shape box in body space, with the body's world matrix (minimumWorld/maximumWorld are world-space). */
 export function getBodyBoundingBox(state: RapierPluginState, body: PhysicsBody): BoundingBox {
-  const colliders = state.bodyToColliders.get(body) ?? [];
-  if (colliders.length === 0) {
-    return new BoundingBox(new Vector3(-0.5, -0.5, -0.5), new Vector3(0.5, 0.5, 0.5));
+  const shape = state.bodyToShape.get(body);
+  const box = shape ? shapeLocalAabb(state, shape) : null;
+  const min = box?.min ?? new Vector3(-0.5, -0.5, -0.5);
+  const max = box?.max ?? new Vector3(0.5, 0.5, 0.5);
+  return new BoundingBox(min, max, body.transformNode.getWorldMatrix());
+}
+
+function shapeLocalAabb(state: RapierPluginState, shape: PhysicsShape): { min: Vector3; max: Vector3 } | null {
+  const acc = { min: new Vector3(Infinity, Infinity, Infinity), max: new Vector3(-Infinity, -Infinity, -Infinity) };
+  if (state.shapeTypeMap.get(shape) === PhysicsShapeType.CONTAINER) {
+    for (const entry of state.compoundChildren.get(shape) ?? []) {
+      const desc = state.shapeToColliderDesc.get(entry.child);
+      if (!desc) continue;
+      const pose = composePose(entry.translation, entry.rotation, desc.translation, desc.rotation);
+      extendAabb(state.rapier, acc, desc.shape, pose.translation, pose.rotation);
+    }
+  } else {
+    const desc = state.shapeToColliderDesc.get(shape);
+    if (desc) extendAabb(state.rapier, acc, desc.shape, desc.translation, desc.rotation);
   }
+  return Number.isFinite(acc.min.x) ? acc : null;
+}
 
-  let minX = Infinity, minY = Infinity, minZ = Infinity;
-  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+function extendAabb(
+  rapier: typeof RAPIER, acc: { min: Vector3; max: Vector3 }, shape: RAPIER.Shape, t: Vec3, r: Quat,
+): void {
+  const add = (x: number, y: number, z: number) => {
+    acc.min.x = Math.min(acc.min.x, x); acc.min.y = Math.min(acc.min.y, y); acc.min.z = Math.min(acc.min.z, z);
+    acc.max.x = Math.max(acc.max.x, x); acc.max.y = Math.max(acc.max.y, y); acc.max.z = Math.max(acc.max.z, z);
+  };
+  const addHalfExtents = (e: Vec3) => {
+    add(t.x - e.x, t.y - e.y, t.z - e.z);
+    add(t.x + e.x, t.y + e.y, t.z + e.z);
+  };
 
-  for (const collider of colliders) {
-    const bb = computeColliderBoundingBox(state, collider);
-    minX = Math.min(minX, bb.minimum.x);
-    minY = Math.min(minY, bb.minimum.y);
-    minZ = Math.min(minZ, bb.minimum.z);
-    maxX = Math.max(maxX, bb.maximum.x);
-    maxY = Math.max(maxY, bb.maximum.y);
-    maxZ = Math.max(maxZ, bb.maximum.z);
+  // Round shapes are exact analytically; tessellating them would undershoot when rotated.
+  switch (shape.type) {
+    case rapier.ShapeType.Ball: {
+      const rad = (shape as RAPIER.Ball).radius;
+      addHalfExtents({ x: rad, y: rad, z: rad });
+      return;
+    }
+    case rapier.ShapeType.Capsule:
+    case rapier.ShapeType.Cylinder: {
+      const { halfHeight: hh, radius: rad } = shape as RAPIER.Capsule;
+      const axis = rotateVec(r, { x: 0, y: 1, z: 0 });
+      const ext = shape.type === rapier.ShapeType.Capsule
+        ? (a: number) => Math.abs(a) * hh + rad
+        : (a: number) => Math.abs(a) * hh + rad * Math.sqrt(Math.max(0, 1 - a * a));
+      addHalfExtents({ x: ext(axis.x), y: ext(axis.y), z: ext(axis.z) });
+      return;
+    }
+    default: {
+      const geo = geometryFromShape(rapier, shape);
+      if (!geo) return;
+      const p = geo.positions;
+      for (let i = 0; i < p.length; i += 3) {
+        const v = rotateVec(r, { x: p[i], y: p[i + 1], z: p[i + 2] });
+        add(v.x + t.x, v.y + t.y, v.z + t.z);
+      }
+    }
   }
-
-  return new BoundingBox(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
 }
 
 function getCollidersForShape(state: RapierPluginState, shape: PhysicsShape): RAPIER.Collider[] {
@@ -349,56 +308,6 @@ function applyShapePropertiesToCollider(state: RapierPluginState, collider: RAPI
   collider.setActiveEvents(state.rapier.ActiveEvents.COLLISION_EVENTS);
 }
 
-function computeColliderBoundingBox(state: RapierPluginState, collider: RAPIER.Collider): BoundingBox {
-  const shapeType = collider.shapeType();
-  const RAPIER = state.rapier;
-  const t = collider.translation();
-
-  if (shapeType === RAPIER.ShapeType.Cuboid) {
-    const he = collider.halfExtents();
-    return new BoundingBox(
-      new Vector3(t.x - he.x, t.y - he.y, t.z - he.z),
-      new Vector3(t.x + he.x, t.y + he.y, t.z + he.z)
-    );
-  } else if (shapeType === RAPIER.ShapeType.Ball) {
-    const r = collider.radius();
-    return new BoundingBox(
-      new Vector3(t.x - r, t.y - r, t.z - r),
-      new Vector3(t.x + r, t.y + r, t.z + r)
-    );
-  } else if (shapeType === RAPIER.ShapeType.Capsule) {
-    const r = collider.radius();
-    const hh = collider.halfHeight();
-    return new BoundingBox(
-      new Vector3(t.x - r, t.y - hh - r, t.z - r),
-      new Vector3(t.x + r, t.y + hh + r, t.z + r)
-    );
-  } else if (shapeType === RAPIER.ShapeType.Cylinder) {
-    const r = collider.radius();
-    const hh = collider.halfHeight();
-    return new BoundingBox(
-      new Vector3(t.x - r, t.y - hh, t.z - r),
-      new Vector3(t.x + r, t.y + hh, t.z + r)
-    );
-  } else if (shapeType === RAPIER.ShapeType.ConvexPolyhedron
-    || shapeType === RAPIER.ShapeType.TriMesh
-    || shapeType === RAPIER.ShapeType.HeightField) {
-    // Use Rapier's AABB computation for complex shapes
-    const aabb = (collider as any).aabb();
-    if (aabb) {
-      return new BoundingBox(
-        new Vector3(aabb.mins.x, aabb.mins.y, aabb.mins.z),
-        new Vector3(aabb.maxs.x, aabb.maxs.y, aabb.maxs.z)
-      );
-    }
-  }
-
-  return new BoundingBox(
-    new Vector3(t.x - 0.5, t.y - 0.5, t.z - 0.5),
-    new Vector3(t.x + 0.5, t.y + 0.5, t.z + 0.5)
-  );
-}
-
 function rebuildCompoundColliders(state: RapierPluginState, body: PhysicsBody, shape: PhysicsShape): void {
   const rb = state.bodyToRigidBody.get(body);
   if (!rb) return;
@@ -416,14 +325,13 @@ function rebuildCompoundColliders(state: RapierPluginState, body: PhysicsBody, s
     const childDesc = state.shapeToColliderDesc.get(entry.child);
     if (!childDesc) continue;
 
-    if (entry.translation) {
-      childDesc.setTranslation(entry.translation.x, entry.translation.y, entry.translation.z);
-    }
-    if (entry.rotation) {
-      childDesc.setRotation(new state.rapier.Quaternion(entry.rotation.x, entry.rotation.y, entry.rotation.z, entry.rotation.w));
-    }
-
+    // The child's own offset (e.g. a box centre) inside its container slot.
+    // Applied to the collider, not the descriptor: the child shape may be
+    // shared by several slots or used on its own elsewhere.
+    const pose = composePose(entry.translation, entry.rotation, childDesc.translation, childDesc.rotation);
     const collider = state.world.createCollider(childDesc, rb);
+    collider.setTranslationWrtParent(pose.translation);
+    collider.setRotationWrtParent(pose.rotation);
     applyShapePropertiesToCollider(state, collider, shape);
     state.colliderHandleToBody.set(collider.handle, body);
     newColliders.push(collider);

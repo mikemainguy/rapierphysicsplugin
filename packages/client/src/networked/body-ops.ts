@@ -3,6 +3,7 @@ import {
   Quaternion,
   PhysicsShapeType,
 } from '@babylonjs/core';
+import { resolveShape, composePose } from '../rapier/shape-resolve.js';
 import type {
   PhysicsBody,
   PhysicsShape,
@@ -206,6 +207,12 @@ export function buildDescriptor(
   };
 }
 
+/**
+ * The wire descriptor for a Babylon shape, built by the same resolver as local
+ * mode so client and server colliders match. Shapes with their own offset (box
+ * or sphere centre, box rotation, capsule/cylinder axis) are sent as a
+ * one-child container carrying that offset, which the server already supports.
+ */
 export function shapeInfoToDescriptor(
   shapeInfo: CachedShapeInfo,
   state?: NetworkedPluginState,
@@ -213,119 +220,26 @@ export function shapeInfoToDescriptor(
 ): ShapeDescriptor | null {
   const { type, options } = shapeInfo;
 
-  switch (type) {
-    case PhysicsShapeType.BOX: {
-      const ext = options.extents ?? new Vector3(1, 1, 1);
-      return {
-        type: 'box',
-        params: { halfExtents: { x: ext.x / 2, y: ext.y / 2, z: ext.z / 2 } },
-      };
+  if (type === PhysicsShapeType.CONTAINER) {
+    if (!state || !parentShape) return null;
+    const wireChildren: ContainerChildShape[] = [];
+    for (const entry of state.compoundChildren.get(parentShape) ?? []) {
+      const childInfo = state.shapeParamsCache.get(entry.child);
+      if (!childInfo) continue;
+      const resolved = resolveShape(childInfo.type, childInfo.options);
+      if (!resolved) continue;
+      const pose = composePose(entry.translation, entry.rotation, resolved.translation, resolved.rotation);
+      wireChildren.push({ shape: resolved.descriptor, translation: pose.translation, rotation: pose.rotation });
     }
-    case PhysicsShapeType.SPHERE: {
-      const r = options.radius ?? 0.5;
-      return { type: 'sphere', params: { radius: r } };
-    }
-    case PhysicsShapeType.CAPSULE: {
-      const pointA = options.pointA ?? new Vector3(0, 0, 0);
-      const pointB = options.pointB ?? new Vector3(0, 1, 0);
-      const halfHeight = Vector3.Distance(pointA, pointB) / 2;
-      const radius = options.radius ?? 0.5;
-      return { type: 'capsule', params: { halfHeight, radius } };
-    }
-    case PhysicsShapeType.CYLINDER: {
-      const pointA = options.pointA ?? new Vector3(0, 0, 0);
-      const pointB = options.pointB ?? new Vector3(0, 1, 0);
-      const halfHeight = Vector3.Distance(pointA, pointB) / 2;
-      const radius = options.radius ?? 0.5;
-      return { type: 'cylinder', params: { halfHeight, radius } };
-    }
-    case PhysicsShapeType.MESH: {
-      const mesh = options.mesh;
-      if (mesh) {
-        const positions = mesh.getVerticesData('position');
-        const indices = mesh.getIndices();
-        if (positions && indices) {
-          return {
-            type: 'mesh',
-            params: { vertices: new Float32Array(positions), indices: new Uint32Array(indices) },
-          };
-        }
-      }
-      return null;
-    }
-    case PhysicsShapeType.CONVEX_HULL: {
-      const mesh = options.mesh;
-      if (mesh) {
-        const positions = mesh.getVerticesData('position');
-        if (positions) {
-          return {
-            type: 'convex_hull',
-            params: { vertices: new Float32Array(positions) },
-          };
-        }
-      }
-      return null;
-    }
-    case PhysicsShapeType.HEIGHTFIELD: {
-      let heights = options.heightFieldData;
-      let numSamplesX = options.numHeightFieldSamplesX ?? 2;
-      let numSamplesZ = options.numHeightFieldSamplesZ ?? 2;
-      let sizeX = options.heightFieldSizeX ?? 1;
-      let sizeZ = options.heightFieldSizeZ ?? 1;
-
-      if (!heights && options.groundMesh) {
-        const gm = options.groundMesh as any;
-        const subdivX = (gm._subdivisionsX ?? gm.subdivisionsX ?? 1) + 1;
-        const subdivZ = (gm._subdivisionsY ?? gm.subdivisionsY ?? 1) + 1;
-        numSamplesX = subdivX;
-        numSamplesZ = subdivZ;
-        const positions = gm.getVerticesData('position');
-        if (positions) {
-          heights = new Float32Array(subdivX * subdivZ);
-          for (let z = 0; z < subdivZ; z++) {
-            for (let x = 0; x < subdivX; x++) {
-              const bjsRow = (subdivZ - 1) - z; // BJS row 0 = max Z; Rapier col 0 = min Z
-              const idx = (bjsRow * subdivX + x) * 3;
-              heights[x * subdivZ + z] = positions[idx + 1]; // column-major for Rapier
-            }
-          }
-          const bb = gm.getBoundingInfo().boundingBox;
-          sizeX = bb.maximum.x - bb.minimum.x;
-          sizeZ = bb.maximum.z - bb.minimum.z;
-        }
-      }
-
-      if (heights) {
-        return {
-          type: 'heightfield',
-          params: { heights, numSamplesX, numSamplesZ, sizeX, sizeZ },
-        };
-      }
-      return null;
-    }
-    case PhysicsShapeType.CONTAINER: {
-      if (!state || !parentShape) return null;
-      const children = state.compoundChildren.get(parentShape) ?? [];
-      const wireChildren: ContainerChildShape[] = [];
-      for (const entry of children) {
-        const childInfo = state.shapeParamsCache.get(entry.child);
-        if (!childInfo) continue;
-        const childDesc = shapeInfoToDescriptor(childInfo, state, entry.child);
-        if (!childDesc) continue;
-        wireChildren.push({
-          shape: childDesc,
-          translation: entry.translation
-            ? { x: entry.translation.x, y: entry.translation.y, z: entry.translation.z }
-            : undefined,
-          rotation: entry.rotation
-            ? { x: entry.rotation.x, y: entry.rotation.y, z: entry.rotation.z, w: entry.rotation.w }
-            : undefined,
-        });
-      }
-      if (wireChildren.length === 0) return null;
-      return { type: 'container', params: { children: wireChildren } };
-    }
-    default:
-      return null;
+    if (wireChildren.length === 0) return null;
+    return { type: 'container', params: { children: wireChildren } };
   }
+
+  const resolved = resolveShape(type, options);
+  if (!resolved) return null;
+  if (!resolved.translation && !resolved.rotation) return resolved.descriptor;
+  return {
+    type: 'container',
+    params: { children: [{ shape: resolved.descriptor, translation: resolved.translation, rotation: resolved.rotation }] },
+  };
 }
