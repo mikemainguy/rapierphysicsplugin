@@ -44,7 +44,7 @@ describe('pino as the server logger', () => {
     expect(records).toContainEqual(expect.objectContaining({
       level: PINO_LEVEL.info,
       msg: 'physics server listening',
-      port: 0,
+      port: expect.any(Number),
     }));
   });
 

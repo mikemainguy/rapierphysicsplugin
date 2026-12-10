@@ -43,24 +43,41 @@ export class PhysicsServer {
     this.roomManager = new RoomManager(rapier, this.logger);
   }
 
+  /**
+   * Start listening. Pass 0 to let the OS pick a free port, then read `port`.
+   * Rejects if the port cannot be bound (for example, it is already in use).
+   */
   start(port: number = DEFAULT_PORT): Promise<void> {
-    return new Promise((resolve) => {
-      this.httpServer = createServer((_req, res) => {
+    return new Promise((resolve, reject) => {
+      const httpServer = createServer((_req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         res.end('Physics server OK');
       });
+      this.httpServer = httpServer;
 
-      this.wss = new WebSocketServer({ server: this.httpServer });
+      const onListenError = (err: Error) => {
+        this.logger.error({ port, err }, 'physics server failed to listen');
+        this.httpServer = null;
+        reject(err);
+      };
+      httpServer.once('error', onListenError);
 
-      this.wss.on('connection', (ws: WebSocket) => {
-        this.handleConnection(ws);
-      });
-
-      this.httpServer.listen(port, () => {
-        this.logger.info({ port }, 'physics server listening');
+      httpServer.listen(port, () => {
+        httpServer.off('error', onListenError);
+        this.wss = new WebSocketServer({ server: httpServer });
+        this.wss.on('connection', (ws: WebSocket) => {
+          this.handleConnection(ws);
+        });
+        this.logger.info({ port: this.port }, 'physics server listening');
         resolve();
       });
     });
+  }
+
+  /** The port the server is listening on, or null when not started. */
+  get port(): number | null {
+    const address = this.httpServer?.address();
+    return address && typeof address === 'object' ? address.port : null;
   }
 
   private handleConnection(ws: WebSocket): void {

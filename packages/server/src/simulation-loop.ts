@@ -1,5 +1,6 @@
 import { FIXED_TIMESTEP, BROADCAST_INTERVAL } from '@rapierphysicsplugin/shared';
 import type { Room } from './room.js';
+import { defaultLogger, type Logger } from './logger.js';
 
 export class SimulationLoop {
   private running = false;
@@ -7,7 +8,7 @@ export class SimulationLoop {
   private lastTime = 0;
   private accumulator = 0;
 
-  constructor(private room: Room) {}
+  constructor(private room: Room, private logger: Logger = defaultLogger) {}
 
   start(): void {
     if (this.running) return;
@@ -37,7 +38,15 @@ export class SimulationLoop {
     this.accumulator += cappedElapsed;
 
     while (this.accumulator >= FIXED_TIMESTEP) {
-      this.room.tick();
+      try {
+        this.room.tick();
+      } catch (err) {
+        // An exception here would escape the interval callback and crash the
+        // process, taking every room with it. Stop this room instead.
+        this.logger.error({ roomId: this.room.id, err }, 'room tick failed; simulation stopped');
+        this.stop();
+        return;
+      }
       this.accumulator -= FIXED_TIMESTEP;
     }
   }

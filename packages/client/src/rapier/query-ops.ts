@@ -83,6 +83,68 @@ function findBodyForColliderHandle(state: RapierPluginState, handle: number): { 
   return { body, shape };
 }
 
+/*
+ * Proximity queries avoid World.projectPoint and zero-velocity World.castShape:
+ * projectPoint panics inside WASM when the broad phase is empty (before the first
+ * step, or after the last body is removed) and leaves the world unusable, and a
+ * zero-velocity castShape never reports a hit. Instead, candidates come from a
+ * broad-phase AABB search (safe in those cases) and each is measured exactly.
+ */
+
+/** Radius of a sphere around the shape's origin that contains it in any rotation. */
+function shapeBoundingRadius(shape: RAPIER.Shape): number {
+  const s = shape as unknown as { halfExtents?: RAPIER.Vector; radius?: number; halfHeight?: number; vertices?: Float32Array };
+  if (s.halfExtents) return Math.hypot(s.halfExtents.x, s.halfExtents.y, s.halfExtents.z);
+  if (s.vertices) {
+    let max2 = 0;
+    for (let i = 0; i + 2 < s.vertices.length; i += 3) {
+      max2 = Math.max(max2, s.vertices[i] ** 2 + s.vertices[i + 1] ** 2 + s.vertices[i + 2] ** 2);
+    }
+    return Math.sqrt(max2);
+  }
+  if (s.halfHeight !== undefined && s.radius !== undefined) return s.halfHeight + s.radius;
+  return s.radius ?? 0;
+}
+
+function collidersNear(state: RapierPluginState, center: RAPIER.Vector, reach: number, excludeRb?: RAPIER.RigidBody): RAPIER.Collider[] {
+  const out: RAPIER.Collider[] = [];
+  state.world.collidersWithAabbIntersectingAabb(center, new state.rapier.Vector3(reach, reach, reach), (col) => {
+    if (!excludeRb || col.parent()?.handle !== excludeRb.handle) out.push(col);
+    return true;
+  });
+  return out;
+}
+
+/** Closest point on any collider within maxDistance of `point`. */
+function closestPointWithin(
+  state: RapierPluginState, point: RAPIER.Vector, maxDistance: number, excludeRb?: RAPIER.RigidBody,
+): { collider: RAPIER.Collider; point: RAPIER.Vector; distance: number } | null {
+  if (!(maxDistance >= 0)) return null;
+  let best: { collider: RAPIER.Collider; point: RAPIER.Vector; distance: number } | null = null;
+  for (const col of collidersNear(state, point, maxDistance, excludeRb)) {
+    const proj = col.projectPoint(point, true);
+    if (!proj) continue;
+    const distance = Math.hypot(proj.point.x - point.x, proj.point.y - point.y, proj.point.z - point.z);
+    if (distance <= maxDistance && (!best || distance < best.distance)) best = { collider: col, point: proj.point, distance };
+  }
+  return best;
+}
+
+/** Closest collider within maxDistance of a shape at a pose, measured with contactShape. */
+function closestContactWithin(
+  state: RapierPluginState, shape: RAPIER.Shape, pos: RAPIER.Vector, rot: RAPIER.Rotation, maxDistance: number, excludeRb?: RAPIER.RigidBody,
+): { collider: RAPIER.Collider; contact: RAPIER.ShapeContact } | null {
+  if (!(maxDistance >= 0)) return null;
+  let best: { collider: RAPIER.Collider; contact: RAPIER.ShapeContact } | null = null;
+  for (const col of collidersNear(state, pos, shapeBoundingRadius(shape) + maxDistance, excludeRb)) {
+    const contact = col.contactShape(shape, pos, rot, maxDistance);
+    if (contact && contact.distance <= maxDistance && (!best || contact.distance < best.contact.distance)) {
+      best = { collider: col, contact };
+    }
+  }
+  return best;
+}
+
 export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, result: PhysicsRaycastResult | Array<PhysicsRaycastResult>, query?: IRaycastQuery): void {
   const dir = to.subtract(from);
   const maxToi = dir.length();
@@ -194,29 +256,23 @@ export function shapeProximity(state: RapierPluginState, query: IPhysicsShapePro
 
   const shapePos = new state.rapier.Vector3(query.position.x, query.position.y, query.position.z);
   const shapeRot = new state.rapier.Quaternion(query.rotation.x, query.rotation.y, query.rotation.z, query.rotation.w);
-  const zeroVel = new state.rapier.Vector3(0, 0, 0);
+  const excludeRb = query.ignoreBody ? state.bodyToRigidBody.get(query.ignoreBody) ?? undefined : undefined;
 
-  const excludeRb = query.ignoreBody ? state.bodyToRigidBody.get(query.ignoreBody) ?? null : null;
+  const best = closestContactWithin(state, rapierShape, shapePos, shapeRot, query.maxDistance, excludeRb);
+  if (!best) return;
 
-  const hit = state.world.castShape(shapePos, shapeRot, zeroVel, rapierShape, query.maxDistance, 0, true, undefined, undefined, undefined, excludeRb ?? undefined);
-  if (hit) {
-    inputShapeResult.setHitData(
-      new Vector3(hit.normal1.x, hit.normal1.y, hit.normal1.z),
-      new Vector3(hit.witness1.x, hit.witness1.y, hit.witness1.z),
-    );
-    inputShapeResult.setHitDistance(hit.time_of_impact);
+  // The hit collider is shape 1 in the contact, the query shape is shape 2.
+  const { point1, point2, normal1, normal2 } = best.contact;
+  const distance = Math.max(0, best.contact.distance);
+  inputShapeResult.setHitData(new Vector3(normal2.x, normal2.y, normal2.z), new Vector3(point2.x, point2.y, point2.z));
+  inputShapeResult.setHitDistance(distance);
+  hitShapeResult.setHitData(new Vector3(normal1.x, normal1.y, normal1.z), new Vector3(point1.x, point1.y, point1.z));
+  hitShapeResult.setHitDistance(distance);
 
-    hitShapeResult.setHitData(
-      new Vector3(hit.normal2.x, hit.normal2.y, hit.normal2.z),
-      new Vector3(hit.witness2.x, hit.witness2.y, hit.witness2.z),
-    );
-    hitShapeResult.setHitDistance(hit.time_of_impact);
-
-    const info = findBodyForColliderHandle(state, hit.collider.handle);
-    if (info) {
-      hitShapeResult.body = info.body;
-      hitShapeResult.shape = info.shape;
-    }
+  const info = findBodyForColliderHandle(state, best.collider.handle);
+  if (info) {
+    hitShapeResult.body = info.body;
+    hitShapeResult.shape = info.shape;
   }
 }
 
@@ -225,35 +281,25 @@ export function pointProximity(state: RapierPluginState, query: IPhysicsPointPro
 
   const excludeRb = query.ignoreBody ? state.bodyToRigidBody.get(query.ignoreBody) ?? null : null;
 
-  const projection = state.world.projectPoint(point, true, undefined, undefined, undefined, excludeRb ?? undefined);
-  if (projection) {
-    const dist = Math.sqrt(
-      (projection.point.x - query.position.x) ** 2 +
-      (projection.point.y - query.position.y) ** 2 +
-      (projection.point.z - query.position.z) ** 2,
-    );
+  const projection = closestPointWithin(state, point, query.maxDistance, excludeRb ?? undefined);
+  if (!projection) return;
 
-    if (dist <= query.maxDistance) {
-      const normal = dist > 0
-        ? new Vector3(
-            (query.position.x - projection.point.x) / dist,
-            (query.position.y - projection.point.y) / dist,
-            (query.position.z - projection.point.z) / dist,
-          )
-        : new Vector3(0, 1, 0);
+  const dist = projection.distance;
+  const normal = dist > 0
+    ? new Vector3(
+        (query.position.x - projection.point.x) / dist,
+        (query.position.y - projection.point.y) / dist,
+        (query.position.z - projection.point.z) / dist,
+      )
+    : new Vector3(0, 1, 0);
 
-      result.setHitData(
-        normal,
-        new Vector3(projection.point.x, projection.point.y, projection.point.z),
-      );
-      result.setHitDistance(dist);
+  result.setHitData(normal, new Vector3(projection.point.x, projection.point.y, projection.point.z));
+  result.setHitDistance(dist);
 
-      const info = findBodyForColliderHandle(state, projection.collider.handle);
-      if (info) {
-        result.body = info.body;
-        result.shape = info.shape;
-      }
-    }
+  const info = findBodyForColliderHandle(state, projection.collider.handle);
+  if (info) {
+    result.body = info.body;
+    result.shape = info.shape;
   }
 }
 
@@ -345,24 +391,24 @@ export function shapeProximityLocal(
 
   const pos = new state.rapier.Vector3(position.x, position.y, position.z);
   const rot = new state.rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
-  const zeroVel = new state.rapier.Vector3(0, 0, 0);
-
   const ignoreBody = ignoreBodyId ? state.bodyIdToPhysicsBody.get(ignoreBodyId) : undefined;
   const excludeRb = ignoreBody ? state.bodyToRigidBody.get(ignoreBody) ?? undefined : undefined;
 
-  const hit = state.world.castShape(pos, rot, zeroVel, rapierShape, maxDistance, 0, true, undefined, undefined, undefined, excludeRb);
-  if (!hit) return { queryId: 0, hit: false };
+  const best = closestContactWithin(state, rapierShape, pos, rot, maxDistance, excludeRb);
+  if (!best) return { queryId: 0, hit: false };
 
-  const info = findBodyForColliderHandle(state, hit.collider.handle);
+  const info = findBodyForColliderHandle(state, best.collider.handle);
   const hitBodyId = info ? resolveHitBodyId(state, info.body) : undefined;
+  const { point1, normal2 } = best.contact;
 
+  // Same shape as the server's response: point on the hit body, normal from the query shape toward it.
   return {
     queryId: 0,
     hit: true,
     hitBodyId,
-    distance: hit.time_of_impact,
-    point: { x: hit.witness1.x, y: hit.witness1.y, z: hit.witness1.z },
-    normal: { x: hit.normal1.x, y: hit.normal1.y, z: hit.normal1.z },
+    distance: Math.max(0, best.contact.distance),
+    point: { x: point1.x, y: point1.y, z: point1.z },
+    normal: { x: normal2.x, y: normal2.y, z: normal2.z },
     hitBody: info?.body,
   };
 }
@@ -378,16 +424,9 @@ export function pointProximityLocal(
   const ignoreBody = ignoreBodyId ? state.bodyIdToPhysicsBody.get(ignoreBodyId) : undefined;
   const excludeRb = ignoreBody ? state.bodyToRigidBody.get(ignoreBody) ?? undefined : undefined;
 
-  const projection = state.world.projectPoint(point, true, undefined, undefined, undefined, excludeRb);
+  const projection = closestPointWithin(state, point, maxDistance, excludeRb);
   if (!projection) return { queryId: 0, hit: false };
-
-  const dist = Math.sqrt(
-    (projection.point.x - position.x) ** 2 +
-    (projection.point.y - position.y) ** 2 +
-    (projection.point.z - position.z) ** 2,
-  );
-
-  if (dist > maxDistance) return { queryId: 0, hit: false };
+  const dist = projection.distance;
 
   const info = findBodyForColliderHandle(state, projection.collider.handle);
   const hitBodyId = info ? resolveHitBodyId(state, info.body) : undefined;

@@ -102,3 +102,34 @@ export function createShapeFromDescriptor(
       return null;
   }
 }
+
+/**
+ * Radius of a sphere, centred on the shape's origin, that contains the shape
+ * in any rotation. Used to size broad-phase searches around query shapes.
+ */
+export function shapeBoundingRadius(desc: ShapeDescriptor): number {
+  switch (desc.type) {
+    case 'box': {
+      const h = (desc.params as { halfExtents: Vec3 }).halfExtents;
+      return Math.hypot(h.x, h.y, h.z);
+    }
+    case 'sphere':
+      return (desc.params as { radius: number }).radius;
+    case 'capsule': {
+      const p = desc.params as { halfHeight: number; radius: number };
+      return p.halfHeight + p.radius;
+    }
+    case 'cylinder': {
+      const p = desc.params as { halfHeight: number; radius: number };
+      return Math.hypot(p.halfHeight, p.radius);
+    }
+    case 'convex_hull': {
+      const v = toFloat32Array((desc.params as { vertices: unknown }).vertices);
+      let max2 = 0;
+      for (let i = 0; i + 2 < v.length; i += 3) max2 = Math.max(max2, v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2]);
+      return Math.sqrt(max2);
+    }
+    default:
+      return 0;
+  }
+}

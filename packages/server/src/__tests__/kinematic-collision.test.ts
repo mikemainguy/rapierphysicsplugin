@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PhysicsWorld } from '../physics-world/index.js';
 import type { BodyDescriptor } from '@rapierphysicsplugin/shared';
 import { FIXED_TIMESTEP } from '@rapierphysicsplugin/shared';
+import type { Logger } from '../logger.js';
 
 /**
  * Diagnostic test: Compare kinematic-push impulses vs character-controller impulses.
@@ -463,7 +464,6 @@ describe('Kinematic Collision: Server vs Local Mode Comparison', () => {
       // the capsule and the box in the way stops it short of the target.
       setup(5);
       world.addBody(makeDynamicBox('box', { x: 0, y: 0.5, z: 0 }));
-      world.step(); // new colliders are visible to the controller's sweep only after a step
       world.setBodyPosition('capsule', { x: 3, y: 1, z: 0 });
       world.step();
       expect(world.getBodyState('capsule')!.position.x).toBeLessThan(0);
@@ -476,6 +476,82 @@ describe('Kinematic Collision: Server vs Local Mode Comparison', () => {
       world.setBodyPosition('capsule', { x: 3, y: 1, z: 0 });
       world.step();
       expect(Math.abs(world.getBodyState('box')!.linVel.x)).toBeLessThan(0.5);
+    });
+  });
+
+  describe('Test G: Character controller sees bodies added in the same tick', () => {
+    const startX = -(CAPSULE_RADIUS + 0.5 + 0.1); // -0.9: box face at -0.5, contact at -0.8
+
+    function debugMessages() {
+      const msgs: string[] = [];
+      const rec = (obj: unknown, msg?: string) => { msgs.push(typeof obj === 'string' ? obj : msg ?? ''); };
+      const logger: Logger = {
+        trace: () => {}, debug: rec, info: () => {}, warn: () => {}, error: () => {},
+        isLevelEnabled: (l: string) => l === 'debug',
+      };
+      return { logger, msgs };
+    }
+
+    function setupWithSteppedCharacter(logger?: Logger) {
+      const world = new PhysicsWorld(RAPIER, undefined, logger);
+      world.addBody(makeGround());
+      world.addBody({
+        ...makeKinematicCapsule('capsule', { x: startX, y: 1, z: 0 }),
+        characterController: { keepDistance: 0.02, characterMass: 1 },
+      });
+      world.step(); // the character and ground are now in the broad phase
+      return world;
+    }
+
+    it('stops at a box added this tick instead of passing into it', () => {
+      const world = setupWithSteppedCharacter();
+      world.addBody(makeDynamicBox('box', { x: 0, y: 0.5, z: 0 }));
+      // 0.4 m move: under the 0.5 m snap distance, and far enough to overlap the box.
+      world.setBodyPosition('capsule', { x: startX + 0.4, y: 1, z: 0 });
+      world.step();
+
+      const capsuleX = world.getBodyState('capsule')!.position.x;
+      expect(capsuleX).toBeLessThan(-0.75); // stopped at the box face (contact at -0.8)
+      expect(Math.abs(world.getBodyState('box')!.linVel.x)).toBeLessThan(0.5); // not shoved
+      world.destroy();
+    });
+
+    it('does not stop for a sensor added this tick', () => {
+      const world = setupWithSteppedCharacter();
+      world.addBody({ ...makeDynamicBox('trigger', { x: 0, y: 0.5, z: 0 }), motionType: 'static', isTrigger: true });
+      world.setBodyPosition('capsule', { x: startX + 0.4, y: 1, z: 0 });
+      world.step();
+      expect(world.getBodyState('capsule')!.position.x).toBeCloseTo(startX + 0.4, 2);
+      world.destroy();
+    });
+
+    it('does not stop for a new body that is not in the way', () => {
+      const world = setupWithSteppedCharacter();
+      world.addBody(makeDynamicBox('far', { x: 0, y: 0.5, z: 5 }));
+      world.setBodyPosition('capsule', { x: startX + 0.4, y: 1, z: 0 });
+      world.step();
+      expect(world.getBodyState('capsule')!.position.x).toBeCloseTo(startX + 0.4, 2);
+      world.destroy();
+    });
+
+    it('only runs the extra check on the tick after a body is added', () => {
+      const { logger, msgs } = debugMessages();
+      const world = setupWithSteppedCharacter(logger);
+      world.addBody(makeDynamicBox('box', { x: 0, y: 0.5, z: 0 }));
+      world.setBodyPosition('capsule', { x: startX + 0.4, y: 1, z: 0 });
+      world.step();
+      const clampsAfterAdd = msgs.filter((m) => m === 'character movement clamped by new collider').length;
+      expect(clampsAfterAdd).toBe(1);
+
+      // Next ticks: the box is in the broad phase, the controller handles it, no extra check.
+      let x = world.getBodyState('capsule')!.position.x;
+      for (let i = 0; i < 5; i++) {
+        x += STEP_DISPLACEMENT;
+        world.setBodyPosition('capsule', { x, y: 1, z: 0 });
+        world.step();
+      }
+      expect(msgs.filter((m) => m === 'character movement clamped by new collider').length).toBe(1);
+      world.destroy();
     });
   });
 });

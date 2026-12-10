@@ -85,6 +85,7 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
 
   ctx.bodyMap.set(id, rigidBody);
   ctx.colliderMap.set(id, colliders);
+  for (const col of colliders) ctx.pendingColliders.set(col.handle, col);
 
   ctx.logger.debug({ bodyId: id, characterController: !!descriptor.characterController, colliders: colliders.length }, 'addBody');
   if (descriptor.characterController && colliders.length > 0) {
@@ -119,10 +120,12 @@ export function removeBody(ctx: PhysicsWorldContext, id: string): void {
   if (colliders) {
     for (const col of colliders) {
       ctx.colliderHandleToBodyId.delete(col.handle);
+      ctx.pendingColliders.delete(col.handle);
     }
   }
 
   ctx.world.removeRigidBody(body);
+  ctx.removedSinceStep = true;
   ctx.bodyMap.delete(id);
   ctx.colliderMap.delete(id);
 }
@@ -218,7 +221,10 @@ export function setBodyPosition(ctx: PhysicsWorldContext, id: string, position: 
         undefined,
         (col: import('@dimforge/rapier3d-compat').Collider) => col.handle !== ccEntry.colliderHandle,
       );
-      const computed = ccEntry.controller.computedMovement();
+      let computed = ccEntry.controller.computedMovement();
+      if (ctx.pendingColliders.size > 0) {
+        computed = clampToPendingColliders(ctx, collider, ccEntry.controller.offset(), computed);
+      }
       body.setNextKinematicTranslation(new ctx.rapier.Vector3(
         cur.x + computed.x,
         cur.y + computed.y,
@@ -240,4 +246,42 @@ export function setBodyRotation(ctx: PhysicsWorldContext, id: string, rotation: 
     new ctx.rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w),
     true,
   );
+}
+
+/**
+ * Shorten a character's movement so it stops at any collider created since the
+ * last step. The character controller cannot see those yet (Rapier adds them to
+ * its scene queries during the step), so without this the character would pass
+ * into them and the next step would shove them apart.
+ *
+ * Runs only when there are pending colliders, i.e. on the tick after bodies are
+ * added. Each check is a single shape cast against one collider. Movement is
+ * stopped short rather than slid along the surface; from the next tick the
+ * controller sees the body and handles sliding and pushing as usual.
+ */
+function clampToPendingColliders(
+  ctx: PhysicsWorldContext,
+  charCollider: import('@dimforge/rapier3d-compat').Collider,
+  offset: number,
+  movement: { x: number; y: number; z: number },
+): { x: number; y: number; z: number } {
+  if (movement.x === 0 && movement.y === 0 && movement.z === 0) return movement;
+
+  const charBody = charCollider.parent();
+  const zero = new ctx.rapier.Vector3(0, 0, 0);
+  const vel = new ctx.rapier.Vector3(movement.x, movement.y, movement.z);
+  let toi = 1;
+
+  for (const other of ctx.pendingColliders.values()) {
+    if (other.handle === charCollider.handle || other.isSensor()) continue;
+    if (charBody && other.parent()?.handle === charBody.handle) continue;
+    // Time of impact as a fraction of this step's movement, keeping the
+    // controller's skin distance (offset) from the surface.
+    const hit = charCollider.castCollider(vel, other, zero, offset, toi, true);
+    if (hit && hit.time_of_impact < toi) toi = hit.time_of_impact;
+  }
+
+  if (toi >= 1) return movement;
+  ctx.logger.debug({ toi, pending: ctx.pendingColliders.size }, 'character movement clamped by new collider');
+  return { x: movement.x * toi, y: movement.y * toi, z: movement.z * toi };
 }

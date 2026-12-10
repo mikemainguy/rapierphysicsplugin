@@ -45,6 +45,9 @@ function makeCtx(overrides?: Partial<PhysicsWorldContext>): PhysicsWorldContext 
     activeCollisionPairs: new Set(),
     eventQueue: {} as any,
     characterControllerMap: new Map(),
+    pendingColliders: new Map(),
+    steppedColliderCount: 0,
+    removedSinceStep: false,
     logger: silentLogger,
     ...overrides,
   };

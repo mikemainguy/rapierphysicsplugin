@@ -66,6 +66,7 @@ export function resetWorld(
     ctx.world.removeCharacterController(entry.controller);
   }
   ctx.characterControllerMap.clear();
+  ctx.pendingColliders.clear();
 
   // Remove all existing bodies
   for (const [id] of ctx.bodyMap) {

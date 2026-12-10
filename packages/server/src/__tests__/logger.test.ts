@@ -111,6 +111,6 @@ describe('logger injection', () => {
     const server = new PhysicsServer(RAPIER, { logger: log });
     await server.start(0);
     server.stop();
-    expect(log.calls).toContainEqual(['info', expect.objectContaining({ port: 0 }), 'physics server listening']);
+    expect(log.calls).toContainEqual(['info', expect.objectContaining({ port: expect.any(Number) }), 'physics server listening']);
   });
 });

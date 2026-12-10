@@ -36,6 +36,10 @@ function extractContactInfo(
 
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
   ctx.world.step(ctx.eventQueue);
+  // The step has brought the broad phase up to date.
+  ctx.pendingColliders.clear();
+  ctx.steppedColliderCount = ctx.world.colliders.len();
+  ctx.removedSinceStep = false;
 
   const events: CollisionEventData[] = [];
   const eventedPairs = new Set<string>();

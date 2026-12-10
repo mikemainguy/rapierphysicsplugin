@@ -63,6 +63,9 @@ export class PhysicsWorld {
       activeCollisionPairs: new Set(),
       eventQueue: new rapier.EventQueue(true),
       characterControllerMap: new Map(),
+      pendingColliders: new Map(),
+      steppedColliderCount: 0,
+      removedSinceStep: false,
       logger,
     };
   }
@@ -115,6 +118,7 @@ export class PhysicsWorld {
       this.ctx.world.removeCharacterController(entry.controller);
     }
     this.ctx.characterControllerMap.clear();
+    this.ctx.pendingColliders.clear();
     this.ctx.constraintMap.clear();
     this.ctx.activeCollisionPairs.clear();
     this.ctx.eventQueue.free();

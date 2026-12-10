@@ -63,7 +63,7 @@ export class Room {
     this.id = id;
     this.logger = logger;
     this.physicsWorld = new PhysicsWorld(rapier, gravity, logger);
-    this.simulationLoop = new SimulationLoop(this);
+    this.simulationLoop = new SimulationLoop(this, logger);
     this.stateManager = new StateManager();
   }
 
