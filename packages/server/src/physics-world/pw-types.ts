@@ -18,6 +18,11 @@ export interface PhysicsWorldContext {
   /** Warn once when dynamic bodies this many times heavier than each other touch; false: never. */
   massRatioWarning: number | false;
   massRatioWarned: boolean;
+  /** Warn once when touching bodies use combine modes Rapier can't follow as Babylon does. */
+  materialWarnings: boolean;
+  combineModeWarned: boolean;
+  /** Bodies with explicit combine modes; bodies not listed use Babylon's defaults. */
+  bodyCombineModes: Map<string, { friction?: number; restitution?: number }>;
   bodyMap: Map<string, RAPIER.RigidBody>;
   colliderMap: Map<string, RAPIER.Collider[]>;
   colliderHandleToBodyId: Map<number, string>;

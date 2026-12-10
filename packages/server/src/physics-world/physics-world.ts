@@ -58,6 +58,11 @@ export interface PhysicsWorldOptions {
    * Default 1000; false turns it off.
    */
   massRatioWarning?: number | false;
+  /**
+   * Log one warning when two touching bodies use friction or restitution
+   * combine modes that Rapier can't combine as Babylon does. Default true.
+   */
+  materialWarnings?: boolean;
 }
 
 export class PhysicsWorld {
@@ -78,6 +83,9 @@ export class PhysicsWorld {
       defaultDensity: options.defaultDensity ?? DEFAULT_DENSITY,
       massRatioWarning: options.massRatioWarning ?? DEFAULT_MASS_RATIO_WARNING,
       massRatioWarned: false,
+      materialWarnings: options.materialWarnings ?? true,
+      combineModeWarned: false,
+      bodyCombineModes: new Map(),
       bodyMap: new Map(),
       colliderMap: new Map(),
       colliderHandleToBodyId: new Map(),

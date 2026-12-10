@@ -188,7 +188,7 @@ export function buildDescriptor(
   const shapeDescriptor = shapeInfoToDescriptor(shapeInfo, state, shape);
   if (!shapeDescriptor) return null;
 
-  const material = state.shapeMaterialMap.get(shape) ?? { friction: undefined, restitution: undefined };
+  const material = state.shapeMaterialMap.get(shape) ?? {};
   const massOverride = state.bodyMassOverride.get(body);
   const rb = state.bodyToRigidBody.get(body);
   // The mass as computed locally (shape × density, or the user's), so the server matches it.
@@ -207,6 +207,8 @@ export function buildDescriptor(
     inertiaOrientation: massOverride?.inertiaOrientation,
     friction: material.friction,
     restitution: material.restitution,
+    frictionCombine: material.frictionCombine,
+    restitutionCombine: material.restitutionCombine,
     ownerId: owned ? (state.syncClient.getClientId() ?? '__self__') : undefined,
   };
 }

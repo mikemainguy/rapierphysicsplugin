@@ -69,6 +69,13 @@ export interface RapierPluginOptions {
    * feathers) can make the solver jitter. Default 1000; false turns it off.
    */
   massRatioWarning?: number | false;
+  /**
+   * Log one console warning when touching bodies use friction or restitution
+   * combine modes that Rapier can't combine as Babylon does, and one when a
+   * material sets staticFriction (Rapier has one friction coefficient).
+   * Default true.
+   */
+  materialWarnings?: boolean;
 }
 
 export class RapierPlugin implements IPhysicsEnginePluginV2 {
@@ -82,6 +89,9 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public defaultDensity: number;
   public massRatioWarning: number | false;
   public massRatioWarned = false;
+  public materialWarnings: boolean;
+  public combineModeWarned = false;
+  public staticFrictionWarned = false;
   public colliderDensity = new Map<number, number>();
   public userMassProps = new WeakMap<RAPIER.RigidBody, MassOverride>();
   public massCache = new WeakMap<RAPIER.RigidBody, { shape: MassProps; effective: MassProps }>();
@@ -124,6 +134,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
     this.rapier = rapier;
     this.defaultDensity = options.defaultDensity ?? DEFAULT_DENSITY;
     this.massRatioWarning = options.massRatioWarning ?? DEFAULT_MASS_RATIO_WARNING;
+    this.materialWarnings = options.materialWarnings ?? true;
     const g = gravity ?? new Vector3(0, -9.81, 0);
     this.world = new rapier.World(new rapier.Vector3(g.x, g.y, g.z));
     this.eventQueue = new rapier.EventQueue(false);

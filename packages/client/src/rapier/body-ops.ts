@@ -269,6 +269,8 @@ export function cloneCollider(state: RapierPluginState, template: RAPIER.Collide
   if (r) desc.setRotation(r);
   desc.setFriction(template.friction());
   desc.setRestitution(template.restitution());
+  desc.setFrictionCombineRule(template.frictionCombineRule());
+  desc.setRestitutionCombineRule(template.restitutionCombineRule());
   desc.setSensor(template.isSensor());
   desc.setCollisionGroups(template.collisionGroups());
   desc.setActiveEvents(template.activeEvents());

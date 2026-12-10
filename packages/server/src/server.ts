@@ -33,6 +33,11 @@ export interface PhysicsServerOptions {
    * least this ratio first touch. Default 1000; false turns it off.
    */
   massRatioWarning?: number | false;
+  /**
+   * Log one warning per room when touching bodies use friction or restitution
+   * combine modes that Rapier can't combine as Babylon does. Default true.
+   */
+  materialWarnings?: boolean;
 }
 
 let clientIdCounter = 0;
@@ -51,7 +56,7 @@ export class PhysicsServer {
   constructor(rapier: typeof RAPIER, options: PhysicsServerOptions = {}) {
     this.rapier = rapier;
     this.logger = options.logger ?? defaultLogger;
-    this.roomManager = new RoomManager(rapier, this.logger, { defaultDensity: options.defaultDensity, massRatioWarning: options.massRatioWarning });
+    this.roomManager = new RoomManager(rapier, this.logger, { defaultDensity: options.defaultDensity, massRatioWarning: options.massRatioWarning, materialWarnings: options.materialWarnings });
   }
 
   /**

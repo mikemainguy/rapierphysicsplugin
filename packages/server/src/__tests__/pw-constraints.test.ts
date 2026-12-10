@@ -37,6 +37,9 @@ function makeCtx(overrides?: Partial<PhysicsWorldContext>): PhysicsWorldContext 
     defaultDensity: 1000,
     massRatioWarning: false,
     massRatioWarned: false,
+    materialWarnings: false,
+    combineModeWarned: false,
+    bodyCombineModes: new Map(),
     world: {
       createImpulseJoint: vi.fn(() => makeMockJoint()),
       removeImpulseJoint: vi.fn(),

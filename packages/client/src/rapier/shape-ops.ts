@@ -13,6 +13,7 @@ import type { ShapeDescriptor, Vec3, Quat } from '@rapierphysicsplugin/shared';
 import type { ShapeRawData } from './types.js';
 import { cloneCollider } from './body-ops.js';
 import { refreshMass } from './mass-ops.js';
+import { applyColliderMaterial } from '@rapierphysicsplugin/shared';
 import { resolveShape, colliderDescFromDescriptor, composePose, rotateVec } from './shape-resolve.js';
 import { geometryFromShape } from './geometry-ops.js';
 
@@ -126,12 +127,21 @@ export function disposeShape(state: RapierPluginState, shape: PhysicsShape): voi
   state.shapeRawData.delete(shape);
 }
 
+/** Rapier has one friction coefficient: warn once that staticFriction is not used. */
+function checkStaticFriction(state: RapierPluginState, material: PhysicsMaterial): void {
+  if (!state.materialWarnings || state.staticFrictionWarned) return;
+  const { staticFriction, friction } = material;
+  if (staticFriction === undefined || staticFriction === (friction ?? 0.5)) return;
+  state.staticFrictionWarned = true;
+  console.warn(`[rapierphysicsplugin] staticFriction (${staticFriction}) is not used: Rapier has one friction coefficient, `
+    + `so bodies slide with friction ${friction ?? 0.5} and start sliding at that value too. `
+    + 'Shown once; set materialWarnings to false to turn it off.');
+}
+
 export function setMaterial(state: RapierPluginState, shape: PhysicsShape, material: PhysicsMaterial): void {
   state.shapeMaterialMap.set(shape, material);
-  for (const collider of getCollidersForShape(state, shape)) {
-    if (material.friction !== undefined) collider.setFriction(material.friction);
-    if (material.restitution !== undefined) collider.setRestitution(material.restitution);
-  }
+  checkStaticFriction(state, material);
+  for (const collider of getCollidersForShape(state, shape)) applyColliderMaterial(state.rapier, collider, material);
 }
 
 export function getMaterial(state: RapierPluginState, shape: PhysicsShape): PhysicsMaterial {
@@ -301,11 +311,8 @@ function applyCollisionGroups(state: RapierPluginState, shape: PhysicsShape): vo
 }
 
 function applyShapePropertiesToCollider(state: RapierPluginState, collider: RAPIER.Collider, shape: PhysicsShape): void {
-  const material = state.shapeMaterialMap.get(shape);
-  if (material) {
-    if (material.friction !== undefined) collider.setFriction(material.friction);
-    if (material.restitution !== undefined) collider.setRestitution(material.restitution);
-  }
+  // Combine rules too: Babylon's defaults (friction minimum, restitution maximum) when unset.
+  applyColliderMaterial(state.rapier, collider, state.shapeMaterialMap.get(shape));
   // Applied to the collider by refreshMass, together with any mass override.
   state.colliderDensity.set(collider.handle, state.shapeDensityMap.get(shape) ?? state.defaultDensity);
   if (state.triggerShapes.has(shape)) collider.setSensor(true);

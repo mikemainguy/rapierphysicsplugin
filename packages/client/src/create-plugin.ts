@@ -20,6 +20,12 @@ export interface RapierPhysicsConfig {
    * server warns instead (PhysicsServerOptions.massRatioWarning).
    */
   massRatioWarning?: number | false;
+  /**
+   * Local mode: warn once about friction/restitution combine modes Rapier
+   * can't follow and about staticFriction (default true). In networked mode
+   * the server warns instead (PhysicsServerOptions.materialWarnings).
+   */
+  materialWarnings?: boolean;
   networked?: {
     serverUrl: string;
     roomId: string;
@@ -52,7 +58,7 @@ export async function createPhysicsPlugin(
     return { plugin: result.plugin, snapshot: result.snapshot };
   }
 
-  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity, massRatioWarning: config?.massRatioWarning });
+  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity, massRatioWarning: config?.massRatioWarning, materialWarnings: config?.materialWarnings });
   scene.enablePhysics(gravity, plugin);
   return { plugin };
 }

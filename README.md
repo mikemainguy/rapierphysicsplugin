@@ -119,6 +119,26 @@ Options:
 - `defaultDensity`, for shapes without one: on `createPhysicsPlugin`, `RapierPlugin`, the networked plugin config and `PhysicsServer`. Use the same value on clients and server; `1` gives the behaviour before 1.0.21.
 - `massRatioWarning` (default `1000`, or `false`): logs one warning when two moving bodies whose masses differ by more than this touch. Very uneven masses, such as steel resting on feathers, can make the solver jitter.
 
+## Friction and restitution
+
+Set them with Babylon's `PhysicsMaterial` (`shape.material = { friction, restitution }`, or the `PhysicsAggregate` options). When two bodies touch, their values are combined as Babylon documents, the same as Havok: restitution takes the larger of the two (a bouncy ball keeps its bounce on any floor) and friction the smaller (rubber on ice slides like ice). Use `restitutionCombine` / `frictionCombine` to choose another rule.
+
+Rough reference values, for a material against a hard or similar surface:
+
+```ts
+import { Restitution, Friction } from '@rapierphysicsplugin/client';
+
+ball.material = { restitution: Restitution.BASKETBALL, friction: Friction.RUBBER };
+floor.material = { restitution: Restitution.WOOD, friction: Friction.WOOD };
+```
+
+Restitution: `NONE`, `CLAY`, `FOAM`, `WOOD`, `BASEBALL`, `STEEL`, `PLASTIC`, `GLASS`, `TENNIS_BALL`, `BASKETBALL`, `GOLF_BALL`, `RUBBER`, `SUPERBALL`. Friction: `NONE`, `ICE`, `TEFLON`, `WOOD`, `PLASTIC`, `GLASS`, `STEEL`, `STONE`, `CONCRETE`, `RUBBER`.
+
+Differences from Havok:
+- **Mixed combine modes.** When two materials ask for different rules, Babylon uses the later one in `PhysicsMaterialCombineMode` (geometric mean, minimum, maximum, arithmetic mean, multiply). Rapier ranks them differently, so three pairs combine differently: arithmetic mean against minimum or maximum, and multiply against maximum. For example, a ball with `restitutionCombine: MULTIPLY` on a floor with the default (maximum) bounces with the maximum. Rapier has no geometric mean, so it uses the arithmetic mean, which is close. The first time such a pair touches, one warning is logged; `materialWarnings: false` turns it off (on `createPhysicsPlugin`, `RapierPlugin` and `PhysicsServer`).
+- **No static friction.** Rapier has one friction coefficient, so `staticFriction` is ignored: a body starts sliding at `friction`. Setting a different `staticFriction` logs one warning.
+- **Bounces keep all their energy.** With restitution 1 a ball returns to its drop height; on Havok it loses about 3% per bounce.
+
 ## Tests
 
 ```bash

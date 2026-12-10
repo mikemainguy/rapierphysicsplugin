@@ -118,6 +118,10 @@ export interface BodyDescriptor {
   inertiaOrientation?: Quat;
   restitution?: number;
   friction?: number;
+  /** How friction combines with the other body's (CombineMode); default minimum. */
+  frictionCombine?: number;
+  /** How restitution combines with the other body's (CombineMode); default maximum. */
+  restitutionCombine?: number;
   isTrigger?: boolean;
   characterController?: CharacterControllerConfig;
   /**

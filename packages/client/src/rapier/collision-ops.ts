@@ -14,10 +14,14 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, PhysicsEventType } from '@babylonjs/core';
 import type {
   PhysicsBody,
+  PhysicsMaterial,
   IPhysicsCollisionEvent,
   IBasePhysicsCollisionEvent,
 } from '@babylonjs/core';
-import { contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText } from '@rapierphysicsplugin/shared';
+import {
+  contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText,
+  combineModeMismatch, combineModeWarningText, DEFAULT_FRICTION_COMBINE, DEFAULT_RESTITUTION_COMBINE,
+} from '@rapierphysicsplugin/shared';
 import type { CollisionEventData, ContactInfo } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
 import { instanceIndexOf } from './body-ops.js';
@@ -118,6 +122,24 @@ function checkMassRatio(state: RapierPluginState, pair: NonNullable<ReturnType<t
   console.warn(`[rapierphysicsplugin] ${massRatioWarningText(name(pair.a), name(pair.b), r, limit)}`);
 }
 
+function checkCombineModes(state: RapierPluginState, pair: NonNullable<ReturnType<typeof resolvePair>>): void {
+  if (!state.materialWarnings || state.combineModeWarned) return;
+  const ma = materialOf(state, pair.a.body);
+  const mb = materialOf(state, pair.b.body);
+  const friction = combineModeMismatch(ma?.frictionCombine ?? DEFAULT_FRICTION_COMBINE, mb?.frictionCombine ?? DEFAULT_FRICTION_COMBINE);
+  const restitution = combineModeMismatch(ma?.restitutionCombine ?? DEFAULT_RESTITUTION_COMBINE, mb?.restitutionCombine ?? DEFAULT_RESTITUTION_COMBINE);
+  const mismatch = restitution ? ['restitution', restitution] as const : friction ? ['friction', friction] as const : null;
+  if (!mismatch) return;
+  state.combineModeWarned = true;
+  const name = (s: Side) => s.body.transformNode?.name ?? 'body';
+  console.warn(`[rapierphysicsplugin] ${combineModeWarningText(name(pair.a), name(pair.b), mismatch[0], mismatch[1])}`);
+}
+
+function materialOf(state: RapierPluginState, body: PhysicsBody): PhysicsMaterial | undefined {
+  const shape = state.bodyToShape.get(body);
+  return shape ? state.shapeMaterialMap.get(shape) : undefined;
+}
+
 export function processCollisionEvents(
   state: RapierPluginState,
   eventQueue: RAPIER.EventQueue,
@@ -141,6 +163,7 @@ export function processCollisionEvents(
     } else if (started) {
       state.activeCollisionPairs.add(key);
       checkMassRatio(state, pair);
+      checkCombineModes(state, pair);
       emitContact(state, PhysicsEventType.COLLISION_STARTED, pair);
     } else {
       state.activeCollisionPairs.delete(key);

@@ -1,5 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText } from '@rapierphysicsplugin/shared';
+import {
+  contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText,
+  combineModeMismatch, combineModeWarningText, DEFAULT_FRICTION_COMBINE, DEFAULT_RESTITUTION_COMBINE,
+} from '@rapierphysicsplugin/shared';
 import type { CollisionEventData } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 
@@ -10,6 +13,19 @@ function checkMassRatio(ctx: PhysicsWorldContext, a: RAPIER.Collider, b: RAPIER.
   if (!r) return;
   ctx.massRatioWarned = true;
   ctx.logger.warn({ bodyIdA: idA, bodyIdB: idB, massA: r.mass1, massB: r.mass2, ratio: r.ratio }, massRatioWarningText(idA, idB, r, limit));
+}
+
+function checkCombineModes(ctx: PhysicsWorldContext, idA: string, idB: string): void {
+  if (!ctx.materialWarnings || ctx.combineModeWarned) return;
+  const a = ctx.bodyCombineModes.get(idA);
+  const b = ctx.bodyCombineModes.get(idB);
+  if (!a && !b) return;
+  const restitution = combineModeMismatch(a?.restitution ?? DEFAULT_RESTITUTION_COMBINE, b?.restitution ?? DEFAULT_RESTITUTION_COMBINE);
+  const friction = combineModeMismatch(a?.friction ?? DEFAULT_FRICTION_COMBINE, b?.friction ?? DEFAULT_FRICTION_COMBINE);
+  const mismatch = restitution ? ['restitution', restitution] as const : friction ? ['friction', friction] as const : null;
+  if (!mismatch) return;
+  ctx.combineModeWarned = true;
+  ctx.logger.warn({ bodyIdA: idA, bodyIdB: idB, property: mismatch[0] }, combineModeWarningText(idA, idB, mismatch[0], mismatch[1]));
 }
 
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
@@ -44,6 +60,7 @@ export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
     } else if (started) {
       ctx.activeCollisionPairs.add(pairKey);
       checkMassRatio(ctx, colliderA, colliderB, bodyIdA, bodyIdB);
+      checkCombineModes(ctx, bodyIdA, bodyIdB);
       events.push(collisionEvent('COLLISION_STARTED', ctx, colliderA, colliderB, bodyIdA, bodyIdB));
     } else {
       ctx.activeCollisionPairs.delete(pairKey);

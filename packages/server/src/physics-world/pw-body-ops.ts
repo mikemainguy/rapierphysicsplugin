@@ -6,11 +6,11 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 import { createColliderDesc } from './pw-shape-utils.js';
-import { DEFAULT_CC_SNAP_DISTANCE, applyMassProperties } from '@rapierphysicsplugin/shared';
+import { DEFAULT_CC_SNAP_DISTANCE, applyMassProperties, applyColliderMaterial } from '@rapierphysicsplugin/shared';
 
 export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): string {
   const { rapier, world } = ctx;
-  const { id, shape, motionType, position, rotation, restitution, friction, isTrigger } = descriptor;
+  const { id, shape, motionType, position, rotation, restitution, friction, frictionCombine, restitutionCombine, isTrigger } = descriptor;
 
   if (ctx.bodyMap.has(id)) {
     throw new Error(`Body with id "${id}" already exists`);
@@ -33,13 +33,16 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   bodyDesc.setRotation(new rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
 
   const rigidBody = world.createRigidBody(bodyDesc);
+  if (frictionCombine !== undefined || restitutionCombine !== undefined) {
+    ctx.bodyCombineModes.set(id, { friction: frictionCombine, restitution: restitutionCombine });
+  }
   if (motionType === 'dynamic') {
     rigidBody.enableCcd(true);
   }
 
   const applyColliderProps = (desc: import('@dimforge/rapier3d-compat').ColliderDesc): void => {
-    if (restitution !== undefined) desc.setRestitution(restitution);
-    if (friction !== undefined) desc.setFriction(friction);
+    // Combine rules too: Babylon's defaults (friction minimum, restitution maximum) when unset.
+    applyColliderMaterial(rapier, desc, { friction, restitution, frictionCombine, restitutionCombine });
     if (isTrigger) desc.setSensor(true);
     desc.setActiveEvents(rapier.ActiveEvents.COLLISION_EVENTS);
   };
@@ -129,6 +132,7 @@ export function removeBody(ctx: PhysicsWorldContext, id: string): void {
   ctx.world.removeRigidBody(body);
   ctx.removedSinceStep = true;
   ctx.bodyMap.delete(id);
+  ctx.bodyCombineModes.delete(id);
   ctx.colliderMap.delete(id);
 }
 

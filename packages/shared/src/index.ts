@@ -1,6 +1,7 @@
 export * from './constants.js';
 export * from './contact-info.js';
 export * from './densities.js';
+export * from './materials.js';
 export * from './mass-properties.js';
 export * from './constraint-utils.js';
 export * from './protocol.js';

@@ -45,6 +45,10 @@ export interface RapierPluginState {
   /** Warn once when dynamic bodies this many times heavier than each other touch; false: never. */
   massRatioWarning: number | false;
   massRatioWarned: boolean;
+  /** Warn once about combine modes Rapier can't follow and about staticFriction. */
+  materialWarnings: boolean;
+  combineModeWarned: boolean;
+  staticFrictionWarned: boolean;
   /** The density each collider should have when its mass comes from its shape. */
   colliderDensity: Map<number, number>;
   /** Mass properties the user set, per rigid body (Havok keeps them per body instance). */
