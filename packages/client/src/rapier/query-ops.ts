@@ -3,10 +3,10 @@ import {
   Vector3,
   PhysicsShapeType,
 } from '@babylonjs/core';
+import { PhysicsRaycastResult } from '@babylonjs/core';
 import type {
   PhysicsBody,
   PhysicsShape,
-  PhysicsRaycastResult,
   IRaycastQuery,
 } from '@babylonjs/core';
 import type { IPhysicsShapeCastQuery } from '@babylonjs/core/Physics/physicsShapeCastQuery';
@@ -145,9 +145,20 @@ function closestContactWithin(
   return best;
 }
 
+/**
+ * Raycast with Havok's semantics: each result gets the hit point, normal,
+ * distance from `from`, triangle index (mesh shapes), and the hit body, body
+ * index (thin instances) and shape. With an array of results, hits are sorted
+ * nearest first and fill the array; an empty array gets one result per hit.
+ * `query.ignoreBody` excludes every collider of that body (all instances).
+ */
 export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, result: PhysicsRaycastResult | Array<PhysicsRaycastResult>, query?: IRaycastQuery): void {
+  const results = Array.isArray(result) ? result : [result];
+  for (const r of results) r.reset(from, to);
+
   const dir = to.subtract(from);
   const maxToi = dir.length();
+  if (maxToi === 0) return;
   const normalizedDir = dir.normalize();
 
   const ray = new state.rapier.Ray(
@@ -157,52 +168,78 @@ export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, re
 
   let filterFlags: number | undefined;
   let filterGroups: number | undefined;
-
-  if (query) {
-    if (query.shouldHitTriggers === false) {
-      filterFlags = state.rapier.QueryFilterFlags.EXCLUDE_SENSORS;
-    }
-    if (query.membership !== undefined || query.collideWith !== undefined) {
-      const membership = query.membership ?? 0xFFFF;
-      const collideWith = query.collideWith ?? 0xFFFF;
-      filterGroups = (membership << 16) | collideWith;
-    }
+  if (query?.shouldHitTriggers === false) {
+    filterFlags = state.rapier.QueryFilterFlags.EXCLUDE_SENSORS;
   }
+  if (query && (query.membership !== undefined || query.collideWith !== undefined)) {
+    const membership = query.membership ?? 0xFFFF;
+    const collideWith = query.collideWith ?? 0xFFFF;
+    filterGroups = ((membership & 0xFFFF) << 16) | (collideWith & 0xFFFF);
+  }
+  const ignoreBody = query?.ignoreBody;
+  const predicate = ignoreBody
+    ? (col: RAPIER.Collider) => state.colliderHandleToBody.get(col.handle) !== ignoreBody
+    : undefined;
 
-  const results = Array.isArray(result) ? result : [result];
-  for (const r of results) r.reset();
+  type Hit = { collider: RAPIER.Collider; toi: number; normal: RAPIER.Vector; featureType: number; featureId: number | undefined };
+  const hits: Hit[] = [];
 
-  // Multi-hit path: use intersectionsWithRay callback
   if (Array.isArray(result) && results.length !== 1) {
-    let hitIndex = 0;
-    state.world.intersectionsWithRay(ray, maxToi, true, (hit: any) => {
-      if (hitIndex >= results.length) return false;
-      const hitPoint = ray.pointAt(hit.timeOfImpact);
-      const hitNormal = hit.normal;
-      results[hitIndex].setHitData(
-        new Vector3(hitNormal.x, hitNormal.y, hitNormal.z),
-        new Vector3(hitPoint.x, hitPoint.y, hitPoint.z)
-      );
-      results[hitIndex].calculateHitDistance();
-      const info = findBodyForColliderHandle(state, hit.collider?.handle);
-      if (info) (results[hitIndex] as any)._body = info.body;
-      hitIndex++;
+    state.world.intersectionsWithRay(ray, maxToi, true, (hit) => {
+      hits.push({ collider: hit.collider, toi: hit.timeOfImpact, normal: hit.normal, featureType: hit.featureType, featureId: hit.featureId });
       return true;
-    }, filterFlags, filterGroups);
-    return;
+    }, filterFlags, filterGroups, undefined, undefined, predicate);
+    hits.sort((x, y) => x.toi - y.toi);
+    if (results.length === 0) {
+      for (let i = 0; i < hits.length; i++) {
+        const r = new PhysicsRaycastResult();
+        r.reset(from, to);
+        result.push(r);
+      }
+    }
+  } else {
+    const hit = state.world.castRayAndGetNormal(ray, maxToi, true, filterFlags, filterGroups, undefined, undefined, predicate);
+    if (hit) hits.push({ collider: hit.collider, toi: hit.timeOfImpact, normal: hit.normal, featureType: hit.featureType, featureId: hit.featureId });
   }
 
-  // Single-hit path
-  const hit = state.world.castRayAndGetNormal(ray, maxToi, true, filterFlags, filterGroups);
-  if (hit) {
-    const hitPoint = ray.pointAt(hit.timeOfImpact);
-    const hitNormal = hit.normal;
-    results[0].setHitData(
-      new Vector3(hitNormal.x, hitNormal.y, hitNormal.z),
-      new Vector3(hitPoint.x, hitPoint.y, hitPoint.z)
+  for (let i = 0; i < Math.min(hits.length, results.length); i++) {
+    const hit = hits[i];
+    const r = results[i];
+    const point = ray.pointAt(hit.toi);
+    r.setHitData(
+      new Vector3(hit.normal.x, hit.normal.y, hit.normal.z),
+      new Vector3(point.x, point.y, point.z),
+      meshTriangleIndex(state, hit.collider, hit.featureType, hit.featureId),
     );
-    results[0].calculateHitDistance();
+    r.setHitDistance(hit.toi);
+    const info = findBodyForColliderHandle(state, hit.collider.handle);
+    if (info) {
+      r.body = info.body;
+      r.shape = info.shape;
+      r.bodyIndex = instanceIndexOf(state, info.body, hit.collider);
+    }
   }
+}
+
+/**
+ * Triangle index for a ray hit on a mesh shape, as in the Babylon mesh's index
+ * buffer. Rapier numbers the back side of triangle i as i + triangleCount
+ * (Babylon's winding often presents the back side to Rapier), so wrap it.
+ */
+function meshTriangleIndex(state: RapierPluginState, collider: RAPIER.Collider, featureType: number, featureId: number | undefined): number | undefined {
+  if (collider.shapeType() !== state.rapier.ShapeType.TriMesh) return undefined;
+  if (featureType !== state.rapier.FeatureType.Face || featureId === undefined) return undefined;
+  const triangleCount = (collider.indices()?.length ?? 0) / 3;
+  return triangleCount > 0 ? featureId % triangleCount : undefined;
+}
+
+/** Index of the thin instance a collider belongs to, or undefined for ordinary bodies. */
+function instanceIndexOf(state: RapierPluginState, body: PhysicsBody, collider: RAPIER.Collider): number | undefined {
+  const instances = state.bodyToInstanceRigidBodies.get(body);
+  if (!instances || instances.length === 0) return undefined;
+  const parent = collider.parent();
+  const index = parent ? instances.findIndex((rb) => rb.handle === parent.handle) : -1;
+  return index >= 0 ? index : undefined;
 }
 
 export function shapeCast(state: RapierPluginState, query: IPhysicsShapeCastQuery, inputShapeResult: ShapeCastResult, hitShapeResult: ShapeCastResult): void {
