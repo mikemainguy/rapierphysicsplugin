@@ -125,6 +125,18 @@ describe('air drag', () => {
     expect(b.getLinearVelocity().x).toBeCloseTo(5, 1);
   });
 
+  it('wind that starts later moves bodies that had fallen asleep', () => {
+    fresh({ fluidMedium: { density: Density.AIR } });
+    const floor = body('floor', cube(20, 1000), new Vector3(0, -10, 0), PhysicsMotionType.STATIC);
+    floor.shape!.material = { friction: 0 };
+    const b = body('foam', cube(1, Density.FOAM), new Vector3(0, 0.5, 0));
+    b.shape!.material = { friction: 0 };
+    step(300); // at rest, and asleep
+    plugin.setFluidMedium({ density: Density.AIR, velocity: new Vector3(10, 0, 0) });
+    step(60);
+    expect(b.getLinearVelocity().x).toBeGreaterThan(0.5);
+  });
+
   it('a very light, fast body slows down without reversing', () => {
     fresh({ fluidMedium: { density: Density.AIR } });
     const b = body('fluff', ball(0.01, 0.5), new Vector3(0, 100, 0)); // 2 mg

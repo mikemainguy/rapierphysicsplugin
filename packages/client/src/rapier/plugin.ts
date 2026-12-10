@@ -45,7 +45,7 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import { DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING } from '@rapierphysicsplugin/shared';
 import type { FluidSettings, BodyFluidSettings } from '@rapierphysicsplugin/shared';
-import { resetForces } from '@rapierphysicsplugin/shared';
+import { resetForces, wakeDynamicBodies } from '@rapierphysicsplugin/shared';
 import * as fluidOps from './fluid-ops.js';
 import type { FluidSettingsInput } from './fluid-ops.js';
 import type { AxisConfig, ShapeRawData } from './types.js';
@@ -215,6 +215,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
    */
   setFluidMedium(settings: FluidSettingsInput | null): void {
     this.fluidMedium = settings ? fluidOps.toFluidSettings(settings) : null;
+    wakeDynamicBodies(this.world);
   }
 
   getFluidMedium(): FluidSettings | null { return this.fluidMedium; }
@@ -226,6 +227,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
    */
   setFluidRegion(body: PhysicsBody, settings: FluidSettingsInput | null): void {
     fluidOps.setFluidRegion(this, body, settings ? fluidOps.toFluidSettings(settings) : null);
+    wakeDynamicBodies(this.world);
   }
 
   getFluidRegion(body: PhysicsBody): FluidSettings | null { return this.fluidRegions.get(body) ?? null; }
@@ -237,6 +239,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   setFluidDrag(body: PhysicsBody, settings: BodyFluidSettings | null): void {
     if (settings === null) this.fluidBodies.delete(body);
     else this.fluidBodies.set(body, settings === false ? false : { ...settings });
+    wakeDynamicBodies(this.world);
   }
 
   getFluidDrag(body: PhysicsBody): BodyFluidSettings | null { return this.fluidBodies.get(body) ?? null; }

@@ -29,6 +29,8 @@ import { NetworkedRapierPlugin, RapierPlugin, RapierCharacterController, Charact
 import { loadRapier, detectSIMDSupport, ComputeBackend } from '@rapierphysicsplugin/shared';
 import type { ShapeDescriptor } from '@rapierphysicsplugin/shared';
 import { SPAWN_LOCATIONS } from './spawn-locations.js';
+import { createFluidScene } from './scenes/fluids.js';
+import type { FluidScene } from './scenes/fluids.js';
 // The inspector is not imported: @babylonjs/inspector 8.5x needs React and Fluent UI
 // peer deps. scene.debugLayer.show() loads it from the Babylon CDN on first use.
 
@@ -184,10 +186,13 @@ async function initScene(mode: EngineMode) {
     }
   }
 
-  // Hide character button for Havok mode (no Rapier character controller)
+  // Hide character and fluid buttons for Havok mode (Rapier-only features)
   const charButton = document.getElementById('charButton') as HTMLButtonElement;
+  const fluidButton = document.getElementById('fluidButton') as HTMLButtonElement;
+  const flowButton = document.getElementById('flowButton') as HTMLButtonElement;
   if (isHavok) {
     charButton.style.display = 'none';
+    fluidButton.style.display = 'none';
   }
 
   // --- Scene creation helpers ---
@@ -502,8 +507,36 @@ async function initScene(mode: EngineMode) {
     }
   });
 
+  // --- Air & water scene (Rapier only) ---
+  let fluidScene: FluidScene | null = null;
+  let flowOn = false;
+  const fluidPlugin = (networkedPlugin ?? rapierPlugin);
+
+  function setFluids(on: boolean) {
+    if (fluidScene) {
+      fluidScene.dispose();
+      fluidScene = null;
+    }
+    if (on && fluidPlugin) {
+      fluidScene = createFluidScene(scene, fluidPlugin);
+      fluidScene.setFlow(flowOn);
+    }
+    fluidButton.textContent = `Air & water: ${on ? 'ON' : 'OFF'}`;
+    flowButton.style.display = on ? '' : 'none';
+  }
+
+  fluidButton.addEventListener('click', () => setFluids(!fluidScene));
+  flowButton.addEventListener('click', () => {
+    flowOn = !flowOn;
+    fluidScene?.setFlow(flowOn);
+    flowButton.textContent = `Wind: ${flowOn ? 'ON' : 'OFF'}`;
+  });
+
   // --- Reset for local modes ---
   function resetLocalScene() {
+    // Rebuilt below if it was on, so its drop test runs again.
+    const fluidsWereOn = fluidScene !== null;
+    setFluids(false);
     if (constraintCleanup) { constraintCleanup(); constraintCleanup = null; }
     if (hingeCleanup) { hingeCleanup(); hingeCleanup = null; }
     if (springCleanup) { springCleanup(); springCleanup = null; }
@@ -523,6 +556,7 @@ async function initScene(mode: EngineMode) {
     createConstraints();
     activeHingeConstraint = createHingeMotorDemo();
     createSpringDemo();
+    if (fluidsWereOn) setFluids(true);
     collisionStartedCount = 0;
     collisionContinuedCount = 0;
   }
@@ -541,6 +575,12 @@ async function initScene(mode: EngineMode) {
       }
     });
     activeRapierPlugin.onSimulationReset(() => {
+      // The server's reset removed the scene's bodies; drop what's left.
+      if (fluidScene) {
+        try { fluidScene.dispose(); } catch { /* bodies already removed */ }
+        fluidScene = null;
+        setFluids(false);
+      }
       createGround();
       createConstraints();
       activeHingeConstraint = createHingeMotorDemo();

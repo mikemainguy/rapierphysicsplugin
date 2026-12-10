@@ -18,7 +18,7 @@ import type {
   PointProximityRequest,
   PointProximityResponse,
 } from '@rapierphysicsplugin/shared';
-import { FIXED_TIMESTEP, DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING } from '@rapierphysicsplugin/shared';
+import { FIXED_TIMESTEP, DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING, wakeDynamicBodies } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 import {
   addBody as addBodyFn,
@@ -121,17 +121,22 @@ export class PhysicsWorld {
   // --- Fluids ---
 
   /** The fluid around everything (air, with an optional wind), or null for a vacuum. */
-  setFluidMedium(settings: FluidSettings | null): void { this.ctx.fluidMedium = settings; }
+  setFluidMedium(settings: FluidSettings | null): void {
+    this.ctx.fluidMedium = settings;
+    wakeDynamicBodies(this.ctx.world);
+  }
   getFluidMedium(): FluidSettings | null { return this.ctx.fluidMedium; }
   /** Makes a trigger body hold a fluid (water); null removes it. The body may be added later. */
   setFluidRegion(id: string, settings: FluidSettings | null): void {
     if (settings) this.ctx.fluidRegions.set(id, settings);
     else this.ctx.fluidRegions.delete(id);
+    wakeDynamicBodies(this.ctx.world);
   }
   /** Per-body fluid settings ({ dragCoefficient } or false to opt out); null restores the defaults. */
   setFluidDrag(id: string, settings: BodyFluidSettings | null): void {
     if (settings === null) this.ctx.fluidBodies.delete(id);
     else this.ctx.fluidBodies.set(id, settings);
+    wakeDynamicBodies(this.ctx.world);
   }
 
   // --- Input ---

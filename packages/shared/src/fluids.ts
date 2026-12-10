@@ -256,6 +256,16 @@ export function applyFluids(
 }
 
 /**
+ * Wakes every dynamic body. Call when fluid settings change: sleeping bodies
+ * get no fluid forces, so a new wind or current would otherwise pass them by.
+ */
+export function wakeDynamicBodies(world: RAPIER.World): void {
+  world.forEachRigidBody((rb) => {
+    if (rb.isDynamic() && rb.isSleeping()) rb.wakeUp();
+  });
+}
+
+/**
  * Clears the forces and torques of the given bodies after a step. Rapier keeps
  * a force until it is reset; Babylon's applyForce (like Havok) lasts one step.
  */

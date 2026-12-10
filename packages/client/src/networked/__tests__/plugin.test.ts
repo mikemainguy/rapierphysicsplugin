@@ -26,6 +26,7 @@ const mockRapier = {
     createImpulseJoint = vi.fn(() => ({}));
     removeImpulseJoint = vi.fn();
     step() {}
+    forEachRigidBody() {}
     removeRigidBody() {}
     removeCollider() {}
   },

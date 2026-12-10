@@ -113,7 +113,9 @@ shape.density = densityOf('balsa');      // look any name up, case-insensitive
 
 Built in: `HELIUM`, `AIR`, `FEATHERS`, `FOAM`, `BALSA`, `CORK`, `PINE`, `OAK`, `ICE`, `WATER`, `PLASTIC`, `RUBBER`, `CONCRETE`, `GLASS`, `ALUMINIUM`, `STONE`, `STEEL`, `IRON`, `COPPER`, `LEAD`, `GOLD`.
 
-Density sets mass only. There is no air drag or buoyancy, so a feather falls as fast as steel. Density matters when bodies collide, push each other or are joined, and it weights the parts of a container shape (a steel head on an oak handle balances towards the head).
+`PhysicsAggregate` always sets a mass (0 makes the body static), so for a mass from density create a `PhysicsBody` and give it a shape with a `density`.
+
+Density sets mass only. In a vacuum (the default) a feather falls as fast as steel; see [Air and water](#air-and-water) for drag and buoyancy. Density matters when bodies collide, push each other or are joined, and it weights the parts of a container shape (a steel head on an oak handle balances towards the head).
 
 Options:
 - `defaultDensity`, for shapes without one: on `createPhysicsPlugin`, `RapierPlugin`, the networked plugin config and `PhysicsServer`. Use the same value on clients and server; `1` gives the behaviour before 1.0.21.
@@ -184,6 +186,7 @@ Runs all tests via [Vitest](https://vitest.dev/) across all packages (shared ser
 - **Spawn bodies** — add boxes, spheres, and capsules via the UI panel
 - **Apply impulses** — click any dynamic body to launch it upward
 - **Constraint demos** — ball-and-socket, hinge, rope, slider, lock, spring, and 6-DOF joints with debug visualization
+- **Air & water** (Rapier) — a tank of water where oak, ice, foam, pine and a rubber capsule float at their true depths, steel sinks and a tilted plank rights itself; a tethered helium balloon (distance constraint); a feathers-vs-steel drop; a Wind button for wind and a current (`packages/demo/src/scenes/fluids.ts`)
 - **Collision events** — server-authoritative collision detection with client-side event counter
 - **Clock sync** — rolling RTT/offset estimation for accurate interpolation timing
 - **Debug overlay** — FPS, tick, RTT, clock offset, body counts, interpolation stats, bandwidth
