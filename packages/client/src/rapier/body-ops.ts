@@ -511,13 +511,20 @@ export function getAngularVelocityToRef(state: RapierPluginState, body: PhysicsB
   }
 }
 
-export function applyImpulse(state: RapierPluginState, body: PhysicsBody, impulse: Vector3, location: Vector3, instanceIndex?: number): void {
+export function applyImpulse(state: RapierPluginState, body: PhysicsBody, impulse: Vector3, location?: Vector3, instanceIndex?: number): void {
   forEachRigidBody(state, body, instanceIndex, (rb) => {
-    rb.applyImpulseAtPoint(
-      new state.rapier.Vector3(impulse.x, impulse.y, impulse.z),
-      new state.rapier.Vector3(location.x, location.y, location.z),
-      true
-    );
+    if (location) {
+      rb.applyImpulseAtPoint(
+        new state.rapier.Vector3(impulse.x, impulse.y, impulse.z),
+        new state.rapier.Vector3(location.x, location.y, location.z),
+        true
+      );
+    } else {
+      rb.applyImpulse(
+        new state.rapier.Vector3(impulse.x, impulse.y, impulse.z),
+        true
+      );
+    }
   });
 }
 

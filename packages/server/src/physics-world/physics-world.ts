@@ -1,4 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { defaultLogger, type Logger } from '../logger.js';
 import type {
   BodyDescriptor,
   BodyState,
@@ -48,7 +49,7 @@ import { shapeCast as shapeCastFn, shapeProximity as shapeProximityFn, pointProx
 export class PhysicsWorld {
   private ctx: PhysicsWorldContext;
 
-  constructor(rapier: typeof RAPIER, gravity: Vec3 = { x: 0, y: -9.81, z: 0 }) {
+  constructor(rapier: typeof RAPIER, gravity: Vec3 = { x: 0, y: -9.81, z: 0 }, logger: Logger = defaultLogger) {
     const world = new rapier.World({ x: gravity.x, y: gravity.y, z: gravity.z });
     world.timestep = FIXED_TIMESTEP;
 
@@ -61,6 +62,8 @@ export class PhysicsWorld {
       constraintMap: new Map(),
       activeCollisionPairs: new Set(),
       eventQueue: new rapier.EventQueue(true),
+      characterControllerMap: new Map(),
+      logger,
     };
   }
 
@@ -108,6 +111,10 @@ export class PhysicsWorld {
   // --- Lifecycle ---
 
   destroy(): void {
+    for (const [, entry] of this.ctx.characterControllerMap) {
+      this.ctx.world.removeCharacterController(entry.controller);
+    }
+    this.ctx.characterControllerMap.clear();
     this.ctx.constraintMap.clear();
     this.ctx.activeCollisionPairs.clear();
     this.ctx.eventQueue.free();

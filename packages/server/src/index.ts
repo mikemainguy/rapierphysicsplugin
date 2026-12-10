@@ -1,7 +1,11 @@
 import { DEFAULT_PORT, ComputeBackend, loadRapier } from '@rapierphysicsplugin/shared';
 import { PhysicsServer } from './server.js';
+import { createConsoleLogger, type LogLevel } from './logger.js';
 
 export { PhysicsServer } from './server.js';
+export type { PhysicsServerOptions } from './server.js';
+export { createConsoleLogger, defaultLogger, silentLogger } from './logger.js';
+export type { Logger, LogFn, LogLevel } from './logger.js';
 export { PhysicsWorld } from './physics-world/index.js';
 export { Room } from './room.js';
 export { RoomManager } from './room-manager.js';
@@ -17,7 +21,8 @@ async function main(): Promise<void> {
   console.log('Rapier initialized.');
 
   const port = parseInt(process.env.PORT || String(DEFAULT_PORT), 10);
-  const server = new PhysicsServer(RAPIER);
+  const level = (process.env.LOG_LEVEL as LogLevel | undefined) ?? 'info';
+  const server = new PhysicsServer(RAPIER, { logger: createConsoleLogger(level) });
   await server.start(port);
 
   // Graceful shutdown

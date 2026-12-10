@@ -20,10 +20,12 @@ export function applyForce(state: NetworkedPluginState, body: PhysicsBody, force
   state.syncClient.sendInput([{ type: 'applyForce', bodyId, data: { force: vec3ToPlain(force), point: vec3ToPlain(location) } }]);
 }
 
-export function applyImpulse(state: NetworkedPluginState, body: PhysicsBody, impulse: Vector3, location: Vector3): void {
+export function applyImpulse(state: NetworkedPluginState, body: PhysicsBody, impulse: Vector3, location?: Vector3): void {
   const bodyId = state.bodyToId.get(body);
   if (!bodyId) return;
-  state.syncClient.sendInput([{ type: 'applyImpulse', bodyId, data: { impulse: vec3ToPlain(impulse), point: vec3ToPlain(location) } }]);
+  const data: Record<string, any> = { impulse: vec3ToPlain(impulse) };
+  if (location) data.point = vec3ToPlain(location);
+  state.syncClient.sendInput([{ type: 'applyImpulse', bodyId, data }]);
 }
 
 export function applyAngularImpulse(state: NetworkedPluginState, body: PhysicsBody, angularImpulse: Vector3): void {

@@ -81,6 +81,19 @@ npm run build --workspace=packages/client
 rm -rf packages/demo/node_modules/.vite
 ```
 
+## Server logging
+
+The server logs through an injectable logger instead of `console.log`. By default it prints warnings and errors only. Its interface matches [pino](https://github.com/pinojs/pino), so for production pass a pino logger:
+
+```ts
+import pino from 'pino';
+import { PhysicsServer } from '@rapierphysicsplugin/server';
+
+const server = new PhysicsServer(RAPIER, { logger: pino({ level: 'info' }) });
+```
+
+Or use the built-in console logger: `createConsoleLogger('debug')`. Levels: `info` for connections and rooms, `debug` for per-body events, `trace` for per-tick and per-collision diagnostics (skipped entirely when disabled). The demo server and the `@rapierphysicsplugin/server` entry point read `LOG_LEVEL` (default `info`).
+
 ## Tests
 
 ```bash
@@ -133,6 +146,7 @@ npm bugs @rapierphysicsplugin/client
 
 ## Release Notes
 
+- [v1.0.18](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_18.md) — Networked character controller with server-side pushing, injectable pino-compatible server logger, extrapolation fix
 - [v1.0.16](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_16.md) — Character controller with WASD/jump/autostep, query pipeline fix for networked plugin, spring constraint demo
 - [v1.0.15](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_15.md) — Pre-step transform sync, multi-hit raycast, activation control
 - [v1.0.13](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_13.md) — Umbrella package, CLI bug/feature reporting tool, GitHub issue templates, bugs field on all packages

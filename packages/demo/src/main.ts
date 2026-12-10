@@ -28,7 +28,9 @@ import type { IPhysicsCollisionEvent, IPhysicsEnginePluginV2 } from '@babylonjs/
 import { NetworkedRapierPlugin, RapierPlugin, RapierCharacterController, CharacterSupportedState, createPhysicsPlugin } from '@rapierphysicsplugin/client';
 import { loadRapier, detectSIMDSupport, ComputeBackend } from '@rapierphysicsplugin/shared';
 import type { ShapeDescriptor } from '@rapierphysicsplugin/shared';
-import '@babylonjs/inspector';
+import { SPAWN_LOCATIONS } from './spawn-locations.js';
+// The inspector is not imported: @babylonjs/inspector 8.5x needs React and Fluent UI
+// peer deps. scene.debugLayer.show() loads it from the Babylon CDN on first use.
 
 type EngineMode = 'rapier-local' | 'rapier-networked' | 'havok';
 
@@ -553,6 +555,7 @@ async function initScene(mode: EngineMode) {
   }
 
   // --- Spawn button ---
+  let spawnIndex = 0;
   const spawnButton = document.getElementById('spawnButton') as HTMLButtonElement;
   const spawnBoxesInput = document.getElementById('spawnBoxes') as HTMLInputElement;
   const spawnSpheresInput = document.getElementById('spawnSpheres') as HTMLInputElement;
@@ -568,11 +571,11 @@ async function initScene(mode: EngineMode) {
     const numCylinders = Math.max(0, parseInt(spawnCylindersInput.value) || 0);
     const numCones = Math.max(0, parseInt(spawnConesInput.value) || 0);
 
-    const randomPos = () => new Vector3(
-      Math.random() * 10 - 5,
-      Math.random() * 10 + 5,
-      Math.random() * 10 - 5,
-    );
+    const nextPos = () => {
+      const [x, y, z] = SPAWN_LOCATIONS[spawnIndex % SPAWN_LOCATIONS.length];
+      spawnIndex++;
+      return new Vector3(x, y, z);
+    };
 
     for (let i = 0; i < numBoxes; i++) {
       const id = `box-${ts}-${i}`;
@@ -581,7 +584,7 @@ async function initScene(mode: EngineMode) {
       mat.diffuseColor = new Color3(Math.random(), Math.random(), 0.2);
       mat.specularColor = new Color3(0.3, 0.3, 0.3);
       mesh.material = mat;
-      mesh.position = randomPos();
+      mesh.position = nextPos();
       const agg = new PhysicsAggregate(mesh, PhysicsShapeType.BOX, { mass: 1, friction: 0.5, restitution: 0.3 }, scene);
       enableCollisionFlash(agg, mesh);
     }
@@ -595,7 +598,7 @@ async function initScene(mode: EngineMode) {
       mat.roughness = 0.05 + Math.random() * 0.55;
       mat.microSurface = 0.9;
       mesh.material = mat;
-      mesh.position = randomPos();
+      mesh.position = nextPos();
       const agg = new PhysicsAggregate(mesh, PhysicsShapeType.SPHERE, { mass: 1, friction: 0.5, restitution: 0.3 }, scene);
       enableCollisionFlash(agg, mesh);
     }
@@ -607,7 +610,7 @@ async function initScene(mode: EngineMode) {
       mat.diffuseColor = new Color3(0.2, 0.9, 0.3);
       mat.specularColor = new Color3(0.3, 0.3, 0.3);
       mesh.material = mat;
-      mesh.position = randomPos();
+      mesh.position = nextPos();
       const agg = new PhysicsAggregate(mesh, PhysicsShapeType.CAPSULE, {
         mass: 1, friction: 0.5, restitution: 0.3,
         pointA: new Vector3(0, -0.5, 0),
@@ -624,7 +627,7 @@ async function initScene(mode: EngineMode) {
       mat.diffuseColor = new Color3(0.9, 0.6, 0.1);
       mat.specularColor = new Color3(0.3, 0.3, 0.3);
       mesh.material = mat;
-      mesh.position = randomPos();
+      mesh.position = nextPos();
       const agg = new PhysicsAggregate(mesh, PhysicsShapeType.CYLINDER, {
         mass: 1, friction: 0.5, restitution: 0.3,
         pointA: new Vector3(0, -0.6, 0),
@@ -641,13 +644,13 @@ async function initScene(mode: EngineMode) {
       coneMat.diffuseColor = new Color3(0.8, 0.2, 0.8);
       coneMat.specularColor = new Color3(0.3, 0.3, 0.3);
       coneSrc.material = coneMat;
-      coneSrc.position = randomPos();
+      coneSrc.position = nextPos();
       const srcAgg = new PhysicsAggregate(coneSrc, PhysicsShapeType.CONVEX_HULL, { mass: 1, friction: 0.5, restitution: 0.3 }, scene);
       enableCollisionFlash(srcAgg, coneSrc);
 
       for (let i = 1; i < numCones; i++) {
         const inst = coneSrc.createInstance(`${coneId}-${i}`);
-        inst.position = randomPos();
+        inst.position = nextPos();
         const agg = new PhysicsAggregate(inst, PhysicsShapeType.CONVEX_HULL, { mass: 1, friction: 0.5, restitution: 0.3 }, scene);
         enableCollisionFlash(agg, inst as unknown as Mesh);
       }
@@ -795,10 +798,16 @@ async function initScene(mode: EngineMode) {
 
       let sampleInfo = '';
       if (stats.sampleBodyId) {
+        // Render time minus the freshest snapshot of any body. Healthy is about
+        // -(renderDelay - broadcast interval). Positive means extrapolating; once
+        // every body is at rest the server stops sending, so report idle.
         const gap = stats.sampleRenderTime - stats.sampleBufferNewest;
+        const IDLE_GAP_MS = 1000;
         sampleInfo =
-          `  buf[${stats.sampleBufferLen}] t=${stats.sampleT.toFixed(3)}\n` +
-          `  renderGap: ${gap.toFixed(0)} ms`;
+          `  sample: ${stats.sampleBodyId} buf[${stats.sampleBufferLen}] t=${stats.sampleT.toFixed(3)}\n` +
+          (gap > IDLE_GAP_MS
+            ? `  renderGap: idle (no updates for ${(gap / 1000).toFixed(1)} s)`
+            : `  renderGap: ${gap.toFixed(0)} ms`);
       }
 
       debugEl.textContent =

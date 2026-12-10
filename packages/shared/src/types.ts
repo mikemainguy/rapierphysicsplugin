@@ -83,6 +83,19 @@ export interface ShapeDescriptor {
     | CylinderShapeParams | ConvexHullShapeParams | HeightfieldShapeParams | ContainerShapeParams;
 }
 
+export interface CharacterControllerConfig {
+  keepDistance: number;
+  characterMass: number;
+  /**
+   * Server-side only. The server moves the character by the change between
+   * successive reported positions, so a character blocked on the server falls
+   * behind the client. When that gap exceeds this distance (metres), the server
+   * teleports the character to the reported position without applying impulses.
+   * Defaults to DEFAULT_CC_SNAP_DISTANCE (0.5).
+   */
+  snapDistance?: number;
+}
+
 export interface BodyDescriptor {
   id: string;
   shape: ShapeDescriptor;
@@ -94,6 +107,7 @@ export interface BodyDescriptor {
   restitution?: number;
   friction?: number;
   isTrigger?: boolean;
+  characterController?: CharacterControllerConfig;
   /**
    * Optional owner client ID. When set, the body is automatically removed from
    * the room when the owning client disconnects.

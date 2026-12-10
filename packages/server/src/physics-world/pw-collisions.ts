@@ -101,5 +101,28 @@ export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
     events.push({ bodyIdA, bodyIdB, type: 'COLLISION_CONTINUED', point, normal, impulse });
   }
 
+  if (events.length > 0 && ctx.logger.isLevelEnabled('trace')) {
+    for (const e of events) {
+      // Check if either body is kinematic
+      const bodyA = ctx.bodyMap.get(e.bodyIdA);
+      const bodyB = ctx.bodyMap.get(e.bodyIdB);
+      const aKin = bodyA?.isKinematic() ?? false;
+      const bKin = bodyB?.isKinematic() ?? false;
+      if (aKin || bKin) {
+        const kinId = aKin ? e.bodyIdA : e.bodyIdB;
+        const dynId = aKin ? e.bodyIdB : e.bodyIdA;
+        const dynBody = aKin ? bodyB : bodyA;
+        const lv = dynBody?.linvel();
+        ctx.logger.trace({
+          type: e.type,
+          kinematic: kinId,
+          dynamic: dynId,
+          impulse: e.impulse,
+          dynVel: lv ? { x: lv.x, y: lv.y, z: lv.z } : undefined,
+        }, 'kinematic collision');
+      }
+    }
+  }
+
   return events;
 }

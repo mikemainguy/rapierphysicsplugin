@@ -1,14 +1,16 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { BodyDescriptor, ConstraintDescriptor, Vec3 } from '@rapierphysicsplugin/shared';
 import { Room } from './room.js';
+import { defaultLogger, type Logger } from './logger.js';
 
 export class RoomManager {
   private rooms: Map<string, Room> = new Map();
   private rapier: typeof RAPIER;
+  private logger: Logger;
 
-  constructor(rapier: typeof RAPIER) {
-      console.log('ROOM Manager Created');
+  constructor(rapier: typeof RAPIER, logger: Logger = defaultLogger) {
     this.rapier = rapier;
+    this.logger = logger;
   }
 
   createRoom(roomId: string, initialBodies: BodyDescriptor[] = [], gravity?: Vec3, initialConstraints?: ConstraintDescriptor[]): Room {
@@ -16,7 +18,8 @@ export class RoomManager {
       throw new Error(`Room "${roomId}" already exists`);
     }
 
-    const room = new Room(roomId, this.rapier, gravity);
+    const room = new Room(roomId, this.rapier, gravity, this.logger);
+    this.logger.info({ roomId }, 'room created');
     if (initialBodies.length > 0 || (initialConstraints && initialConstraints.length > 0)) {
       room.loadInitialState(initialBodies, initialConstraints);
     }

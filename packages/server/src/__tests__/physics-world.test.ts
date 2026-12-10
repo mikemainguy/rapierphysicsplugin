@@ -194,4 +194,38 @@ describe('PhysicsWorld', () => {
     expect(world.hasBody('boxB')).toBe(true);
     expect(world.hasBody('boxC')).toBe(true);
   });
+
+  describe('setBodyPosition kinematic handling', () => {
+    it('uses setNextKinematicTranslation for kinematic bodies', () => {
+      const kinematic: BodyDescriptor = {
+        id: 'kin1',
+        shape: { type: 'capsule', params: { halfHeight: 0.5, radius: 0.3 } },
+        motionType: 'kinematic',
+        position: { x: 0, y: 0, z: 0 },
+        rotation: { x: 0, y: 0, z: 0, w: 1 },
+      };
+      world.addBody(kinematic);
+      world.setBodyPosition('kin1', { x: 5, y: 10, z: 15 });
+
+      // Step so Rapier processes the kinematic target
+      world.step();
+
+      const state = world.getBodyState('kin1');
+      expect(state).toBeDefined();
+      expect(state!.position.x).toBeCloseTo(5);
+      expect(state!.position.y).toBeCloseTo(10);
+      expect(state!.position.z).toBeCloseTo(15);
+    });
+
+    it('uses setTranslation for dynamic bodies', () => {
+      world.addBody(makeBox('dyn1', 5));
+      world.setBodyPosition('dyn1', { x: 3, y: 7, z: 11 });
+
+      const state = world.getBodyState('dyn1');
+      expect(state).toBeDefined();
+      expect(state!.position.x).toBeCloseTo(3);
+      expect(state!.position.y).toBeCloseTo(7);
+      expect(state!.position.z).toBeCloseTo(11);
+    });
+  });
 });

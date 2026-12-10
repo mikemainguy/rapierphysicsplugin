@@ -17,7 +17,7 @@ export interface InterpolatorStats {
   emptyCount: number;
   /** Render delay being used (ms) */
   renderDelay: number;
-  /** Sample body diagnostics (first dynamic body seen) */
+  /** Sample body diagnostics: the body with the most recent snapshot this frame */
   sampleBodyId: string | null;
   sampleBufferLen: number;
   sampleRenderTime: number;
@@ -94,15 +94,6 @@ export class Interpolator {
     // Render time is behind real time by renderDelay
     const renderTime = currentTime - this.renderDelay;
 
-    // Capture sample diagnostics for the first body we see with data
-    if (!this._stats.sampleBodyId) {
-      this._stats.sampleBodyId = bodyId;
-      this._stats.sampleBufferLen = buffer.length;
-      this._stats.sampleRenderTime = renderTime;
-      this._stats.sampleBufferOldest = buffer[0].timestamp;
-      this._stats.sampleBufferNewest = buffer[buffer.length - 1].timestamp;
-    }
-
     // Find the two snapshots to interpolate between
     let older: Snapshot | null = null;
     let newer: Snapshot | null = null;
@@ -121,9 +112,7 @@ export class Interpolator {
       const t = (renderTime - older.timestamp) / dtMs;
       const dtSec = dtMs / 1000;
       this._stats.interpolatedCount++;
-      if (this._stats.sampleBodyId === bodyId) {
-        this._stats.sampleT = t;
-      }
+      this._captureSample(bodyId, buffer, renderTime, t);
       return interpolateBodyState(older.state, newer.state, t, dtSec);
     }
 
@@ -132,12 +121,30 @@ export class Interpolator {
     if (renderTime > last.timestamp) {
       const dt = (renderTime - last.timestamp) / 1000;
       this._stats.extrapolatedCount++;
+      this._captureSample(bodyId, buffer, renderTime, 1);
       return extrapolateBodyState(last.state, dt);
     }
 
     // If render time is before all snapshots, return earliest
     this._stats.staleCount++;
+    this._captureSample(bodyId, buffer, renderTime, 0);
     return buffer[0].state;
+  }
+
+  /**
+   * Keep diagnostics for the body with the most recent snapshot. Bodies at rest
+   * stop receiving updates from the server, so the first body seen is often a
+   * resting one whose gap grows without meaning anything.
+   */
+  private _captureSample(bodyId: string, buffer: Snapshot[], renderTime: number, t: number): void {
+    const newest = buffer[buffer.length - 1].timestamp;
+    if (this._stats.sampleBodyId && newest <= this._stats.sampleBufferNewest) return;
+    this._stats.sampleBodyId = bodyId;
+    this._stats.sampleBufferLen = buffer.length;
+    this._stats.sampleRenderTime = renderTime;
+    this._stats.sampleBufferOldest = buffer[0].timestamp;
+    this._stats.sampleBufferNewest = newest;
+    this._stats.sampleT = t;
   }
 
   removeBody(bodyId: string): void {
@@ -164,17 +171,24 @@ function interpolateBodyState(a: BodyState, b: BodyState, t: number, dtSec: numb
   };
 }
 
-function extrapolateBodyState(state: BodyState, dt: number): BodyState {
-  // Simple linear extrapolation with velocity decay
-  const decay = Math.max(0, 1 - dt * 2); // Decay over 0.5 seconds
+/** Velocity decays linearly to zero over this many seconds while extrapolating. */
+const EXTRAPOLATION_DECAY_SEC = 0.5;
+
+export function extrapolateBodyState(state: BodyState, dt: number): BodyState {
+  // Velocity decays linearly: v(s) = v0 * (1 - s / T). Position is its integral,
+  // v0 * (dt - dt² / 2T), which rises monotonically and holds at v0 * T/2 once
+  // the velocity reaches zero.
+  const T = EXTRAPOLATION_DECAY_SEC;
+  const decay = Math.max(0, 1 - dt / T);
+  const travel = dt >= T ? T / 2 : dt - (dt * dt) / (2 * T);
   return {
     id: state.id,
     position: {
-      x: state.position.x + state.linVel.x * dt * decay,
-      y: state.position.y + state.linVel.y * dt * decay,
-      z: state.position.z + state.linVel.z * dt * decay,
+      x: state.position.x + state.linVel.x * travel,
+      y: state.position.y + state.linVel.y * travel,
+      z: state.position.z + state.linVel.z * travel,
     },
-    rotation: extrapolateRotation(state.rotation, state.angVel, dt * decay),
+    rotation: extrapolateRotation(state.rotation, state.angVel, travel),
     linVel: {
       x: state.linVel.x * decay,
       y: state.linVel.y * decay,

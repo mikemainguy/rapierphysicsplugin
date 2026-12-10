@@ -875,6 +875,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@pinojs/redact@npm:^0.4.0":
+  version: 0.4.0
+  resolution: "@pinojs/redact@npm:0.4.0"
+  checksum: 10c0/4b311ba17ee0cf154ff9c39eb063ec04cd0d0017cb3750efcdf06c2d485df3e1095e13e872175993568c5568c23e4508dd877c981bbc9c5ae5e384d569efcdff
+  languageName: node
+  linkType: hard
+
 "@pkgjs/parseargs@npm:^0.11.0":
   version: 0.11.0
   resolution: "@pkgjs/parseargs@npm:0.11.0"
@@ -882,7 +889,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rapierphysicsplugin/cli@npm:1.0.17, @rapierphysicsplugin/cli@workspace:packages/cli":
+"@rapierphysicsplugin/cli@npm:1.0.18, @rapierphysicsplugin/cli@workspace:packages/cli":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/cli@workspace:packages/cli"
   dependencies:
@@ -895,13 +902,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@rapierphysicsplugin/client@npm:1.0.17, @rapierphysicsplugin/client@workspace:packages/client":
+"@rapierphysicsplugin/client@npm:1.0.18, @rapierphysicsplugin/client@workspace:packages/client":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/client@workspace:packages/client"
   dependencies:
     "@babylonjs/core": "npm:^8.0.0"
     "@dimforge/rapier3d-compat": "npm:^0.19.0"
-    "@rapierphysicsplugin/shared": "npm:1.0.17"
+    "@rapierphysicsplugin/shared": "npm:1.0.18"
     typescript: "npm:^5.4.0"
   peerDependencies:
     "@babylonjs/core": ">=8.0.0"
@@ -917,9 +924,9 @@ __metadata:
     "@babylonjs/inspector": "npm:^8.54.1"
     "@dimforge/rapier3d-compat": "npm:^0.19.0"
     "@dimforge/rapier3d-simd-compat": "npm:^0.19.0"
-    "@rapierphysicsplugin/client": "npm:1.0.17"
-    "@rapierphysicsplugin/server": "npm:1.0.17"
-    "@rapierphysicsplugin/shared": "npm:1.0.17"
+    "@rapierphysicsplugin/client": "npm:1.0.18"
+    "@rapierphysicsplugin/server": "npm:1.0.18"
+    "@rapierphysicsplugin/shared": "npm:1.0.18"
     typescript: "npm:^5.4.0"
     vite: "npm:^6.0.0"
   dependenciesMeta:
@@ -928,14 +935,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@rapierphysicsplugin/server@npm:1.0.17, @rapierphysicsplugin/server@workspace:packages/server":
+"@rapierphysicsplugin/server@npm:1.0.18, @rapierphysicsplugin/server@workspace:packages/server":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/server@workspace:packages/server"
   dependencies:
     "@dimforge/rapier3d-compat": "npm:^0.19.0"
     "@dimforge/rapier3d-simd-compat": "npm:^0.19.0"
-    "@rapierphysicsplugin/shared": "npm:1.0.17"
+    "@rapierphysicsplugin/shared": "npm:1.0.18"
     "@types/ws": "npm:^8.5.10"
+    pino: "npm:^10.4.0"
     ts-node: "npm:^10.9.0"
     typescript: "npm:^5.4.0"
     ws: "npm:^8.16.0"
@@ -945,7 +953,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@rapierphysicsplugin/shared@npm:1.0.17, @rapierphysicsplugin/shared@workspace:packages/shared":
+"@rapierphysicsplugin/shared@npm:1.0.18, @rapierphysicsplugin/shared@workspace:packages/shared":
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/shared@workspace:packages/shared"
   dependencies:
@@ -1405,6 +1413,13 @@ __metadata:
     estree-walker: "npm:^3.0.3"
     js-tokens: "npm:^10.0.0"
   checksum: 10c0/bad6ba222b1073c165c8d65dbf366193d4a90536dabe37f93a3df162269b1c9473975756e4c048f708c235efccc26f8e5321c547b7e9563b64b21b2e0f27cbc9
+  languageName: node
+  linkType: hard
+
+"atomic-sleep@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "atomic-sleep@npm:1.0.0"
+  checksum: 10c0/e329a6665512736a9bbb073e1761b4ec102f7926cce35037753146a9db9c8104f5044c1662e4a863576ce544fb8be27cd2be6bc8c1a40147d03f31eb1cfb6e8a
   languageName: node
   linkType: hard
 
@@ -2401,6 +2416,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"on-exit-leak-free@npm:^2.1.0":
+  version: 2.1.2
+  resolution: "on-exit-leak-free@npm:2.1.2"
+  checksum: 10c0/faea2e1c9d696ecee919026c32be8d6a633a7ac1240b3b87e944a380e8a11dc9c95c4a1f8fb0568de7ab8db3823e790f12bda45296b1d111e341aad3922a0570
+  languageName: node
+  linkType: hard
+
 "open@npm:^10.0.0":
   version: 10.2.0
   resolution: "open@npm:10.2.0"
@@ -2482,6 +2504,43 @@ __metadata:
   languageName: node
   linkType: hard
 
+"pino-abstract-transport@npm:^3.0.0":
+  version: 3.0.0
+  resolution: "pino-abstract-transport@npm:3.0.0"
+  dependencies:
+    split2: "npm:^4.0.0"
+  checksum: 10c0/4486e1b9508110aaf963d07741ac98d660b974dd51d8ad42077d215118e27cda20c64da46c07c926898d52540aab7c6b9c37dc0f5355c203bb1d6a72b5bd8d6c
+  languageName: node
+  linkType: hard
+
+"pino-std-serializers@npm:^7.0.0":
+  version: 7.1.0
+  resolution: "pino-std-serializers@npm:7.1.0"
+  checksum: 10c0/d158615aa93ebdeac2d3912ad4227a23ef78cf14229e886214771f581e96eff312257f2d6368c75b2fbf53e5024eda475d81305014f4ed1a6d5eeab9107f6ef0
+  languageName: node
+  linkType: hard
+
+"pino@npm:^10.4.0":
+  version: 10.4.0
+  resolution: "pino@npm:10.4.0"
+  dependencies:
+    "@pinojs/redact": "npm:^0.4.0"
+    atomic-sleep: "npm:^1.0.0"
+    on-exit-leak-free: "npm:^2.1.0"
+    pino-abstract-transport: "npm:^3.0.0"
+    pino-std-serializers: "npm:^7.0.0"
+    process-warning: "npm:^5.0.0"
+    quick-format-unescaped: "npm:^4.0.3"
+    real-require: "npm:^1.0.0"
+    safe-stable-stringify: "npm:^2.3.1"
+    sonic-boom: "npm:^4.0.1"
+    thread-stream: "npm:^4.0.0"
+  bin:
+    pino: bin.js
+  checksum: 10c0/225cb0e450c13ecdc8cd33617f69ebc62d0ae72b4cc4ec3387e58895c623461e6502772cab9afc675a9ec798a4ff9077efba17b70fdc458f11d9404a1eaf090c
+  languageName: node
+  linkType: hard
+
 "postcss@npm:^8.5.3, postcss@npm:^8.5.6":
   version: 8.5.8
   resolution: "postcss@npm:8.5.8"
@@ -2500,19 +2559,40 @@ __metadata:
   languageName: node
   linkType: hard
 
+"process-warning@npm:^5.0.0":
+  version: 5.1.1
+  resolution: "process-warning@npm:5.1.1"
+  checksum: 10c0/a2859687e15e0b86e756d163456e9eb170dbe8e423e8ed8d978ef9baf198a95465ab586847c479bab1cd03bab225e037ee35a09be103a159ecc8a5f0b866a572
+  languageName: node
+  linkType: hard
+
+"quick-format-unescaped@npm:^4.0.3":
+  version: 4.0.4
+  resolution: "quick-format-unescaped@npm:4.0.4"
+  checksum: 10c0/fe5acc6f775b172ca5b4373df26f7e4fd347975578199e7d74b2ae4077f0af05baa27d231de1e80e8f72d88275ccc6028568a7a8c9ee5e7368ace0e18eff93a4
+  languageName: node
+  linkType: hard
+
 "rapierphysicsplugin@workspace:.":
   version: 0.0.0-use.local
   resolution: "rapierphysicsplugin@workspace:."
   dependencies:
-    "@rapierphysicsplugin/cli": "npm:1.0.17"
-    "@rapierphysicsplugin/client": "npm:1.0.17"
-    "@rapierphysicsplugin/server": "npm:1.0.17"
-    "@rapierphysicsplugin/shared": "npm:1.0.17"
+    "@rapierphysicsplugin/cli": "npm:1.0.18"
+    "@rapierphysicsplugin/client": "npm:1.0.18"
+    "@rapierphysicsplugin/server": "npm:1.0.18"
+    "@rapierphysicsplugin/shared": "npm:1.0.18"
     "@vitest/coverage-v8": "npm:^3.0.0"
     typescript: "npm:^5.4.0"
     vitest: "npm:^3.0.0"
   languageName: unknown
   linkType: soft
+
+"real-require@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "real-require@npm:1.0.0"
+  checksum: 10c0/74d44b360b8b662d29c646f4688da462c4b10243b11d22ff9635395e81951a9c1ed349393411c4911ca6f3474c3e10e812bf4767052706abb863ba59bde0813b
+  languageName: node
+  linkType: hard
 
 "retry@npm:^0.13.1":
   version: 0.13.1
@@ -2618,6 +2698,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"safe-stable-stringify@npm:^2.3.1":
+  version: 2.5.0
+  resolution: "safe-stable-stringify@npm:2.5.0"
+  checksum: 10c0/baea14971858cadd65df23894a40588ed791769db21bafb7fd7608397dbdce9c5aac60748abae9995e0fc37e15f2061980501e012cd48859740796bea2987f49
+  languageName: node
+  linkType: hard
+
 "safer-buffer@npm:>= 2.1.2 < 3.0.0":
   version: 2.1.2
   resolution: "safer-buffer@npm:2.1.2"
@@ -2692,10 +2779,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"sonic-boom@npm:^4.0.1":
+  version: 4.2.1
+  resolution: "sonic-boom@npm:4.2.1"
+  dependencies:
+    atomic-sleep: "npm:^1.0.0"
+  checksum: 10c0/f374e9c3dfe194d706d8ef8aed4e28bc10638f9952fd19bcbddf2cef05d53334ad9e9dca3e01e24e88dd88fb278c6b8c5b2ae5002494b289c4914aaea3d9eae9
+  languageName: node
+  linkType: hard
+
 "source-map-js@npm:^1.2.0, source-map-js@npm:^1.2.1":
   version: 1.2.1
   resolution: "source-map-js@npm:1.2.1"
   checksum: 10c0/7bda1fc4c197e3c6ff17de1b8b2c20e60af81b63a52cb32ec5a5d67a20a7d42651e2cb34ebe93833c5a2a084377e17455854fee3e21e7925c64a51b6a52b0faf
+  languageName: node
+  linkType: hard
+
+"split2@npm:^4.0.0":
+  version: 4.2.0
+  resolution: "split2@npm:4.2.0"
+  checksum: 10c0/b292beb8ce9215f8c642bb68be6249c5a4c7f332fc8ecadae7be5cbdf1ea95addc95f0459ef2e7ad9d45fd1064698a097e4eb211c83e772b49bc0ee423e91534
   languageName: node
   linkType: hard
 
@@ -2801,6 +2904,15 @@ __metadata:
     glob: "npm:^10.4.1"
     minimatch: "npm:^10.2.2"
   checksum: 10c0/b79b855af9168c6a362146015ccf40f5e3a25e307304ba9bea930818507f6319d230380d5d7b5baa659c981ccc11f1bd21b6f012f85606353dec07e02dee67c9
+  languageName: node
+  linkType: hard
+
+"thread-stream@npm:^4.0.0":
+  version: 4.2.1
+  resolution: "thread-stream@npm:4.2.1"
+  dependencies:
+    real-require: "npm:^1.0.0"
+  checksum: 10c0/aaa35e5eaf416c904813e504bfa6ba5f84ad0106216e055c110589639d7f893652b3bdc015f0d5cafa859ea98fdbfa11be260414d3e869793c27bbe85c5530fe
   languageName: node
   linkType: hard
 

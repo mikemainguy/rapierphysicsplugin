@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { Interpolator } from '../interpolator.js';
+import { Interpolator, extrapolateBodyState } from '../interpolator.js';
 import type { BodyState } from '@rapierphysicsplugin/shared';
 
 function makeState(id: string, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): BodyState {
@@ -94,5 +94,59 @@ describe('Interpolator', () => {
     interpolator.clear();
     expect(interpolator.getInterpolatedState('body1', 1000)).toBeNull();
     expect(interpolator.getInterpolatedState('body2', 1000)).toBeNull();
+  });
+
+  describe('extrapolation', () => {
+    const moving = makeState('b', 0, 0, 0, 10, 0, 0);
+
+    it('moves forward monotonically and never pulls back toward the last snapshot', () => {
+      let prev = -Infinity;
+      for (let ms = 0; ms <= 1000; ms += 10) {
+        const x = extrapolateBodyState(moving, ms / 1000).position.x;
+        expect(x).toBeGreaterThanOrEqual(prev - 1e-9);
+        prev = x;
+      }
+    });
+
+    it('holds at v * 0.25 once the velocity has decayed (after 0.5 s)', () => {
+      expect(extrapolateBodyState(moving, 0.5).position.x).toBeCloseTo(2.5, 6);
+      expect(extrapolateBodyState(moving, 2).position.x).toBeCloseTo(2.5, 6);
+      expect(extrapolateBodyState(moving, 2).linVel.x).toBe(0);
+    });
+
+    it('matches the integral of the decaying velocity before 0.5 s', () => {
+      // 10 * (0.25 - 0.25²) = 1.875
+      expect(extrapolateBodyState(moving, 0.25).position.x).toBeCloseTo(1.875, 6);
+      expect(extrapolateBodyState(moving, 0.25).linVel.x).toBeCloseTo(5, 6);
+    });
+  });
+
+  describe('sample stats', () => {
+    it('samples the body with the most recent snapshot, not the first one seen', () => {
+      interpolator.addSnapshot('resting', makeState('resting', 0, 0, 0), 1000);
+      interpolator.addSnapshot('moving', makeState('moving', 0, 0, 0), 1000);
+      interpolator.addSnapshot('moving', makeState('moving', 1, 0, 0), 5000);
+
+      interpolator.resetStats();
+      interpolator.getInterpolatedState('resting', 4000);
+      interpolator.getInterpolatedState('moving', 4000);
+
+      const stats = interpolator.getStats();
+      expect(stats.sampleBodyId).toBe('moving');
+      expect(stats.sampleBufferNewest).toBe(5000);
+      expect(stats.sampleRenderTime - stats.sampleBufferNewest).toBe(-1000);
+      expect(stats.sampleT).toBeCloseTo(0.75, 6);
+    });
+
+    it('keeps the first body when no later body has newer data', () => {
+      interpolator.addSnapshot('a', makeState('a', 0, 0, 0), 2000);
+      interpolator.addSnapshot('b', makeState('b', 0, 0, 0), 1000);
+
+      interpolator.resetStats();
+      interpolator.getInterpolatedState('a', 3000);
+      interpolator.getInterpolatedState('b', 3000);
+
+      expect(interpolator.getStats().sampleBodyId).toBe('a');
+    });
   });
 });

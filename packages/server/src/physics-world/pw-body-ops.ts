@@ -6,6 +6,7 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 import { createColliderDesc } from './pw-shape-utils.js';
+import { DEFAULT_CC_SNAP_DISTANCE } from '@rapierphysicsplugin/shared';
 
 export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): string {
   const { rapier, world } = ctx;
@@ -85,12 +86,34 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   ctx.bodyMap.set(id, rigidBody);
   ctx.colliderMap.set(id, colliders);
 
+  ctx.logger.debug({ bodyId: id, characterController: !!descriptor.characterController, colliders: colliders.length }, 'addBody');
+  if (descriptor.characterController && colliders.length > 0) {
+    const { keepDistance, characterMass } = descriptor.characterController;
+    const controller = world.createCharacterController(keepDistance);
+    controller.setApplyImpulsesToDynamicBodies(true);
+    controller.setCharacterMass(characterMass);
+    controller.setUp(new rapier.Vector3(0, 1, 0));
+    const p = descriptor.position;
+    ctx.characterControllerMap.set(id, {
+      controller,
+      colliderHandle: colliders[0].handle,
+      lastTarget: { x: p.x, y: p.y, z: p.z },
+      snapDistance: descriptor.characterController.snapDistance ?? DEFAULT_CC_SNAP_DISTANCE,
+    });
+  }
+
   return id;
 }
 
 export function removeBody(ctx: PhysicsWorldContext, id: string): void {
   const body = ctx.bodyMap.get(id);
   if (!body) return;
+
+  const ccEntry = ctx.characterControllerMap.get(id);
+  if (ccEntry) {
+    ctx.world.removeCharacterController(ccEntry.controller);
+    ctx.characterControllerMap.delete(id);
+  }
 
   const colliders = ctx.colliderMap.get(id);
   if (colliders) {
@@ -148,7 +171,65 @@ export function setBodyPosition(ctx: PhysicsWorldContext, id: string, position: 
   const body = ctx.bodyMap.get(id);
   if (!body) return;
 
-  body.setTranslation(new ctx.rapier.Vector3(position.x, position.y, position.z), true);
+  const vec = new ctx.rapier.Vector3(position.x, position.y, position.z);
+  if (body.isKinematic()) {
+    if (ctx.logger.isLevelEnabled('trace')) {
+      const prev = body.translation();
+      const ts = ctx.world.timestep;
+      ctx.logger.trace({
+        bodyId: id,
+        prev: { x: prev.x, y: prev.y, z: prev.z },
+        next: position,
+        inferredVel: { x: (position.x - prev.x) / ts, y: (position.y - prev.y) / ts, z: (position.z - prev.z) / ts },
+      }, 'kinematic setPosition');
+    }
+
+    const ccEntry = ctx.characterControllerMap.get(id);
+    if (ccEntry) {
+      // Sync collider positions so computeColliderMovement sees current state
+      ctx.world.propagateModifiedBodyPositionsToColliders();
+
+      const cur = body.translation();
+      const last = ccEntry.lastTarget;
+      ccEntry.lastTarget = { x: position.x, y: position.y, z: position.z };
+
+      // If the server's copy has fallen too far behind the reported position,
+      // teleport rather than catching up: closing a large gap in one step
+      // would hit dynamic bodies far harder than the client's own movement.
+      const gx = position.x - cur.x;
+      const gy = position.y - cur.y;
+      const gz = position.z - cur.z;
+      if (gx * gx + gy * gy + gz * gz > ccEntry.snapDistance * ccEntry.snapDistance) {
+        body.setTranslation(vec, true);
+        return;
+      }
+
+      // Otherwise move only by the client's per-step movement, as local mode does.
+      const displacement = new ctx.rapier.Vector3(
+        position.x - last.x,
+        position.y - last.y,
+        position.z - last.z,
+      );
+      const collider = ctx.world.getCollider(ccEntry.colliderHandle);
+      ccEntry.controller.computeColliderMovement(
+        collider,
+        displacement,
+        ctx.rapier.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        (col: import('@dimforge/rapier3d-compat').Collider) => col.handle !== ccEntry.colliderHandle,
+      );
+      const computed = ccEntry.controller.computedMovement();
+      body.setNextKinematicTranslation(new ctx.rapier.Vector3(
+        cur.x + computed.x,
+        cur.y + computed.y,
+        cur.z + computed.z,
+      ));
+    } else {
+      body.setNextKinematicTranslation(vec);
+    }
+  } else {
+    body.setTranslation(vec, true);
+  }
 }
 
 export function setBodyRotation(ctx: PhysicsWorldContext, id: string, rotation: Quat): void {

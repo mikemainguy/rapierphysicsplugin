@@ -234,7 +234,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
 
   // --- Forces & impulses ---
 
-  applyImpulse(body: PhysicsBody, impulse: Vector3, location: Vector3, instanceIndex?: number): void { bodyOps.applyImpulse(this, body, impulse, location, instanceIndex); }
+  applyImpulse(body: PhysicsBody, impulse: Vector3, location?: Vector3, instanceIndex?: number): void { bodyOps.applyImpulse(this, body, impulse, location, instanceIndex); }
   applyAngularImpulse(body: PhysicsBody, angularImpulse: Vector3, instanceIndex?: number): void { bodyOps.applyAngularImpulse(this, body, angularImpulse, instanceIndex); }
   applyForce(body: PhysicsBody, force: Vector3, location: Vector3, instanceIndex?: number): void { bodyOps.applyForce(this, body, force, location, instanceIndex); }
   applyTorque(body: PhysicsBody, torque: Vector3, instanceIndex?: number): void { bodyOps.applyTorque(this, body, torque, instanceIndex); }

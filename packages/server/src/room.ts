@@ -24,10 +24,12 @@ import {
   readHashFromMaterialDef,
 } from '@rapierphysicsplugin/shared';
 import { PhysicsWorld } from './physics-world/index.js';
+import { defaultLogger, type Logger } from './logger.js';
 import { SimulationLoop } from './simulation-loop.js';
 import { StateManager } from './state-manager.js';
 import { InputBuffer } from './input-buffer.js';
 import type { ClientConnection } from './client-connection.js';
+
 
 export class Room {
   readonly id: string;
@@ -55,9 +57,12 @@ export class Room {
   private ticksSinceLastBroadcast = 0;
   private pendingCollisionEvents: CollisionEventData[] = [];
 
-  constructor(id: string, rapier: typeof RAPIER, gravity?: Vec3) {
+  private logger: Logger;
+
+  constructor(id: string, rapier: typeof RAPIER, gravity?: Vec3, logger: Logger = defaultLogger) {
     this.id = id;
-    this.physicsWorld = new PhysicsWorld(rapier, gravity);
+    this.logger = logger;
+    this.physicsWorld = new PhysicsWorld(rapier, gravity, logger);
     this.simulationLoop = new SimulationLoop(this);
     this.stateManager = new StateManager();
   }
@@ -358,13 +363,21 @@ export class Room {
 
   tick(): void {
     // 1. Process buffered inputs for this tick
+    const traceTick = this.logger.isLevelEnabled('trace');
+    let setPositionCount = 0;
     for (const [, buffer] of this.inputBuffers) {
       const inputs = buffer.getInputsForTick(this.currentTick);
       for (const input of inputs) {
         for (const action of input.actions) {
+          if (traceTick && action.type === 'setPosition') {
+            setPositionCount++;
+          }
           this.physicsWorld.applyInput(action);
         }
       }
+    }
+    if (traceTick) {
+      this.logger.trace({ roomId: this.id, tick: this.currentTick, setPositionCount }, 'tick inputs');
     }
 
     // 2. Step the physics world and collect collision events

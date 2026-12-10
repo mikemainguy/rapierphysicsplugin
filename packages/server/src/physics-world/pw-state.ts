@@ -61,6 +61,12 @@ export function resetWorld(
   }
   ctx.constraintMap.clear();
 
+  // Remove character controllers before bodies
+  for (const [, entry] of ctx.characterControllerMap) {
+    ctx.world.removeCharacterController(entry.controller);
+  }
+  ctx.characterControllerMap.clear();
+
   // Remove all existing bodies
   for (const [id] of ctx.bodyMap) {
     removeBody(ctx, id);

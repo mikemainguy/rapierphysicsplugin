@@ -241,7 +241,7 @@ export class NetworkedRapierPlugin extends RapierPlugin {
     queryOps.applyForce(this, body, force, location);
   }
 
-  applyImpulse(body: PhysicsBody, impulse: Vector3, location: Vector3, _instanceIndex?: number): void {
+  applyImpulse(body: PhysicsBody, impulse: Vector3, location?: Vector3, _instanceIndex?: number): void {
     queryOps.applyImpulse(this, body, impulse, location);
   }
 

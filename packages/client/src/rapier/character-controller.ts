@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, Matrix, Observable } from '@babylonjs/core';
 import type { PhysicsBody } from '@babylonjs/core';
 import type { RapierPlugin } from './plugin.js';
+import type { InputAction } from '@rapierphysicsplugin/shared';
 
 export enum CharacterSupportedState {
   UNSUPPORTED = 0,
@@ -21,6 +22,7 @@ export interface CharacterShapeOptions {
   capsuleHeight?: number;
   capsuleRadius?: number;
   keepDistance?: number;
+  characterMass?: number;
 }
 
 export interface ICharacterControllerCollisionEvent {
@@ -39,6 +41,8 @@ export class RapierCharacterController {
   private _velocity: Vector3;
   private _up: Vector3;
   private _disposed = false;
+  private _isNetworked: boolean;
+  private _serverBodyId: string | null = null;
 
   /** Acceleration factor. 1 = reach max velocity immediately. */
   public acceleration = 1;
@@ -71,6 +75,39 @@ export class RapierCharacterController {
     this._controller.setUp(new plugin.rapier.Vector3(0, 1, 0));
 
     this.onTriggerCollisionObservable = new Observable();
+
+    // Detect networked mode: NetworkedRapierPlugin exposes a syncClient property
+    this._isNetworked = 'syncClient' in plugin;
+    if (this._isNetworked) {
+      // Disable Rapier's built-in dynamic body impulses on the client — the
+      // server's kinematic body handles collision response natively.
+      this._controller.setApplyImpulsesToDynamicBodies(false);
+
+      // Register a kinematic capsule on the server so the server-side simulation
+      // sees the character as a physical obstacle and generates proper contact
+      // impulses against dynamic bodies.
+      const syncPlugin = plugin as any;
+      const syncClient = syncPlugin.syncClient;
+      this._serverBodyId = `character_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      const descriptor = {
+        id: this._serverBodyId,
+        shape: { type: 'capsule' as const, params: { halfHeight, radius } },
+        motionType: 'kinematic' as const,
+        position: { x: position.x, y: position.y, z: position.z },
+        rotation: { x: 0, y: 0, z: 0, w: 1 },
+        characterController: {
+          keepDistance,
+          characterMass: options.characterMass ?? 1,
+        },
+      };
+
+      // Pre-register the ID in idToBody so handleBodyAdded skips creating a
+      // duplicate visual/body on this client.
+      syncPlugin.idToBody.set(this._serverBodyId, {} as PhysicsBody);
+
+      syncClient.addBody(descriptor, { owned: true });
+    }
   }
 
   // --- Position / Velocity ---
@@ -245,6 +282,7 @@ export class RapierCharacterController {
     if (dt > 0) this._velocity.set(m.x / dt, m.y / dt, m.z / dt);
 
     this._syncRigidBody();
+    this._syncServerPosition();
     this._fireCollisionEvents();
   }
 
@@ -267,6 +305,7 @@ export class RapierCharacterController {
     this._position.z += m.z;
 
     this._syncRigidBody();
+    this._syncServerPosition();
     this._fireCollisionEvents();
     return new Vector3(m.x, m.y, m.z);
   }
@@ -350,12 +389,51 @@ export class RapierCharacterController {
   dispose(): void {
     if (this._disposed) return;
     this._disposed = true;
+
+    if (this._isNetworked && this._serverBodyId) {
+      const syncPlugin = this._plugin as any;
+      syncPlugin.syncClient.removeBody(this._serverBodyId);
+      syncPlugin.idToBody.delete(this._serverBodyId);
+    }
+
     this._plugin.world.removeCharacterController(this._controller);
     this._plugin.world.removeRigidBody(this._rigidBody);
     this.onTriggerCollisionObservable.clear();
   }
 
   // --- Private helpers ---
+
+  /** Enable to log client-side position sync rate and deltas. */
+  public static debugSyncLogging = false;
+  private _lastSyncTime = 0;
+  private _lastSyncPos = { x: 0, y: 0, z: 0 };
+
+  private _syncServerPosition(): void {
+    if (!this._isNetworked || !this._serverBodyId) return;
+
+    if (RapierCharacterController.debugSyncLogging) {
+      const now = performance.now();
+      const dt = this._lastSyncTime > 0 ? now - this._lastSyncTime : 0;
+      const dx = this._position.x - this._lastSyncPos.x;
+      const dy = this._position.y - this._lastSyncPos.y;
+      const dz = this._position.z - this._lastSyncPos.z;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      console.log(
+        `[CC_SYNC] dt=${dt.toFixed(1)}ms pos=(${this._position.x.toFixed(3)},${this._position.y.toFixed(3)},${this._position.z.toFixed(3)})` +
+        ` delta=${dist.toFixed(4)} bodyId=${this._serverBodyId}`,
+      );
+      this._lastSyncTime = now;
+      this._lastSyncPos = { x: this._position.x, y: this._position.y, z: this._position.z };
+    }
+
+    const syncPlugin = this._plugin as any;
+    const action: InputAction = {
+      type: 'setPosition',
+      bodyId: this._serverBodyId,
+      data: { position: { x: this._position.x, y: this._position.y, z: this._position.z } },
+    };
+    syncPlugin.syncClient.sendInput([action]);
+  }
 
   private _syncRigidBody(): void {
     this._rigidBody.setTranslation(

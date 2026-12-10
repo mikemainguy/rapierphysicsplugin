@@ -61,6 +61,7 @@ function makeMockRigidBody(overrides: Record<string, any> = {}) {
     setAngularDamping: vi.fn(),
     angularDamping: vi.fn(() => 0.8),
     setAdditionalMassProperties: vi.fn(),
+    applyImpulse: vi.fn(),
     applyImpulseAtPoint: vi.fn(),
     applyTorqueImpulse: vi.fn(),
     addForceAtPoint: vi.fn(),
@@ -675,6 +676,14 @@ describe('forces and impulses', () => {
     const locationArg = rb.applyImpulseAtPoint.mock.calls[0][1];
     expect(impulseArg.x).toBe(1);
     expect(locationArg.y).toBe(1);
+  });
+
+  it('applyImpulse without location should call rb.applyImpulse (linear only)', () => {
+    applyImpulse(state, body, makeBjsVector3(2, 0, 0));
+    expect(rb.applyImpulse).toHaveBeenCalled();
+    expect(rb.applyImpulseAtPoint).not.toHaveBeenCalled();
+    const impulseArg = rb.applyImpulse.mock.calls[0][0];
+    expect(impulseArg.x).toBe(2);
   });
 
   it('applyImpulse should be a no-op when no rigid body exists', () => {

@@ -47,3 +47,6 @@ export enum ComputeBackend {
 export interface ComputeConfig {
   backend: ComputeBackend;
 }
+
+/** Default CharacterControllerConfig.snapDistance (metres). */
+export const DEFAULT_CC_SNAP_DISTANCE = 0.5;

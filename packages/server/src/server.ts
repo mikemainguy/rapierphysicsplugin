@@ -17,6 +17,12 @@ import type { ClientMessage } from '@rapierphysicsplugin/shared';
 import { RoomManager } from './room-manager.js';
 import { ClientConnection } from './client-connection.js';
 import { handleClockSyncRequest } from './clock-sync.js';
+import { defaultLogger, type Logger } from './logger.js';
+
+export interface PhysicsServerOptions {
+  /** Where server logs go. Defaults to the console at warn level; pass a pino logger for production. */
+  logger?: Logger;
+}
 
 let clientIdCounter = 0;
 function generateClientId(): string {
@@ -29,10 +35,12 @@ export class PhysicsServer {
   private connections: Map<string, ClientConnection> = new Map();
   private roomManager: RoomManager;
   private rapier: typeof RAPIER;
+  private logger: Logger;
 
-  constructor(rapier: typeof RAPIER) {
+  constructor(rapier: typeof RAPIER, options: PhysicsServerOptions = {}) {
     this.rapier = rapier;
-    this.roomManager = new RoomManager(rapier);
+    this.logger = options.logger ?? defaultLogger;
+    this.roomManager = new RoomManager(rapier, this.logger);
   }
 
   start(port: number = DEFAULT_PORT): Promise<void> {
@@ -49,7 +57,7 @@ export class PhysicsServer {
       });
 
       this.httpServer.listen(port, () => {
-        console.log(`Physics server listening on port ${port}`);
+        this.logger.info({ port }, 'physics server listening');
         resolve();
       });
     });
@@ -60,7 +68,7 @@ export class PhysicsServer {
     const conn = new ClientConnection(clientId, ws);
     this.connections.set(clientId, conn);
 
-    console.log(`Client connected: ${clientId}`);
+    this.logger.info({ clientId }, 'client connected');
 
     ws.on('message', (data: Buffer) => {
       try {
@@ -135,7 +143,7 @@ export class PhysicsServer {
         const message = decodeClientMessage(buf);
         this.handleMessage(conn, message);
       } catch (err) {
-        console.error(`Error processing message from ${clientId}:`, err);
+        this.logger.error({ clientId, err }, 'error processing message');
         conn.send(encodeMessage({
           type: MessageType.ERROR,
           message: 'Invalid message format',
@@ -148,7 +156,7 @@ export class PhysicsServer {
     });
 
     ws.on('error', (err) => {
-      console.error(`WebSocket error for ${clientId}:`, err);
+      this.logger.error({ clientId, err }, 'websocket error');
     });
   }
 
@@ -220,28 +228,8 @@ export class PhysicsServer {
         const room = this.roomManager.getRoom(conn.roomId);
         if (room) {
           try {
-            const shape = message.body.shape;
-            console.log(`[ADD_BODY] id=${message.body.id} shape.type=${shape.type}`);
-            if (shape.type === 'convex_hull' || shape.type === 'mesh' || shape.type === 'heightfield') {
-              const params = shape.params as unknown as Record<string, unknown>;
-              for (const [key, val] of Object.entries(params)) {
-                if (val && typeof val === 'object') {
-                  console.log(`[ADD_BODY]   params.${key}: type=${Object.prototype.toString.call(val)} constructor=${(val as any)?.constructor?.name} instanceof_F32=${val instanceof Float32Array} instanceof_U32=${val instanceof Uint32Array} isView=${ArrayBuffer.isView(val)}`);
-                }
-              }
-            }
-            if (shape.type === 'container') {
-              const cp = shape.params as unknown as { children: Array<{ shape: { type: string; params: Record<string, unknown> } }> };
-              for (const child of cp.children) {
-                if (child.shape.type === 'convex_hull' || child.shape.type === 'mesh') {
-                  console.log(`[ADD_BODY]   container child shape.type=${child.shape.type}`);
-                  for (const [key, val] of Object.entries(child.shape.params)) {
-                    if (val && typeof val === 'object') {
-                      console.log(`[ADD_BODY]     params.${key}: type=${Object.prototype.toString.call(val)} constructor=${(val as any)?.constructor?.name} instanceof_F32=${val instanceof Float32Array}`);
-                    }
-                  }
-                }
-              }
+            if (this.logger.isLevelEnabled('debug')) {
+              this.logger.debug({ clientId: conn.id, ...describeShapeParams(message.body.id, message.body.shape) }, 'add body');
             }
             // If the client requested ownership, overwrite with the real sender ID
             // to prevent spoofing. If ownerId is not set, the body has no owner.
@@ -250,7 +238,7 @@ export class PhysicsServer {
             }
             room.addBody(message.body);
           } catch (err) {
-            console.error(`[ADD_BODY] Error adding body ${message.body.id}:`, err);
+            this.logger.error({ clientId: conn.id, bodyId: message.body.id, err }, 'add body failed');
             conn.send(encodeMessage({
               type: MessageType.ERROR,
               message: (err as Error).message,
@@ -285,7 +273,7 @@ export class PhysicsServer {
         if (room) {
           // The room broadcast is handled by forwarding the message
           // For now, we just log it
-          console.log(`Body event from ${conn.id}: ${message.eventType} on ${message.bodyId}`);
+          this.logger.debug({ clientId: conn.id, eventType: message.eventType, bodyId: message.bodyId }, 'body event');
         }
         break;
       }
@@ -354,7 +342,7 @@ export class PhysicsServer {
   }
 
   private handleDisconnect(conn: ClientConnection): void {
-    console.log(`Client disconnected: ${conn.id}`);
+    this.logger.info({ clientId: conn.id }, 'client disconnected');
 
     if (conn.roomId) {
       const room = this.roomManager.getRoom(conn.roomId);
@@ -386,4 +374,27 @@ export class PhysicsServer {
   getRoomManager(): RoomManager {
     return this.roomManager;
   }
+}
+
+/**
+ * Debug summary of a body's shape: its type and, for mesh-like shapes, the
+ * runtime type of each array parameter (useful when typed arrays arrive as
+ * plain objects after decoding).
+ */
+function describeShapeParams(bodyId: string, shape: { type: string; params: unknown }): Record<string, unknown> {
+  const arrayTypes = (params: unknown): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const [key, val] of Object.entries((params ?? {}) as Record<string, unknown>)) {
+      if (val && typeof val === 'object') out[key] = Object.prototype.toString.call(val);
+    }
+    return out;
+  };
+  const summary: Record<string, unknown> = { bodyId, shapeType: shape.type };
+  if (shape.type === 'convex_hull' || shape.type === 'mesh' || shape.type === 'heightfield') {
+    summary.params = arrayTypes(shape.params);
+  } else if (shape.type === 'container') {
+    const children = (shape.params as { children?: Array<{ shape: { type: string; params: unknown } }> }).children ?? [];
+    summary.children = children.map((c) => ({ shapeType: c.shape.type, params: arrayTypes(c.shape.params) }));
+  }
+  return summary;
 }

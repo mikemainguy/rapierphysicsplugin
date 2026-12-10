@@ -148,6 +148,19 @@ function makePlugin() {
   return { plugin, ctrl, rigidBody, collider };
 }
 
+function makeNetworkedPlugin() {
+  const ctx = makePlugin();
+  // Add syncClient and idToBody to signal networked mode
+  (ctx.plugin as any).syncClient = {
+    addBody: vi.fn(),
+    removeBody: vi.fn(),
+    sendInput: vi.fn(),
+  };
+  (ctx.plugin as any).idToBody = new Map();
+  ctx.plugin.applyImpulse = vi.fn();
+  return ctx;
+}
+
 // --- Tests ---
 
 describe('RapierCharacterController', () => {
@@ -771,6 +784,122 @@ describe('RapierCharacterController', () => {
       );
       expect(result).toBeDefined();
       expect(result.length()).toBeGreaterThan(0);
+    });
+  });
+
+  // --- Networked server body registration ---
+
+  describe('networked server body', () => {
+    async function createNetworkedController(position = v3(0, 5, 0), options = {}) {
+      const { RapierCharacterController } = await import('../character-controller.js');
+      const ctx = makeNetworkedPlugin();
+      const cc = new RapierCharacterController(position, options, ctx.plugin);
+      return { ...ctx, cc };
+    }
+
+    it('disables Rapier built-in impulses in networked mode', async () => {
+      const { ctrl } = await createNetworkedController();
+      expect(ctrl.setApplyImpulsesToDynamicBodies).toHaveBeenCalledWith(false);
+    });
+
+    it('does not disable Rapier built-in impulses in local mode', async () => {
+      const { ctrl } = await createController();
+      expect(ctrl.setApplyImpulsesToDynamicBodies).not.toHaveBeenCalled();
+    });
+
+    it('calls syncClient.addBody with capsule descriptor in networked mode', async () => {
+      const { plugin } = await createNetworkedController(v3(1, 2, 3), { capsuleHeight: 2, capsuleRadius: 0.5 });
+      const syncClient = (plugin as any).syncClient;
+      expect(syncClient.addBody).toHaveBeenCalledTimes(1);
+      const [descriptor, options] = syncClient.addBody.mock.calls[0];
+      expect(descriptor.shape).toEqual({ type: 'capsule', params: { halfHeight: 1, radius: 0.5 } });
+      expect(descriptor.motionType).toBe('kinematic');
+      expect(descriptor.position).toEqual({ x: 1, y: 2, z: 3 });
+      expect(descriptor.rotation).toEqual({ x: 0, y: 0, z: 0, w: 1 });
+      expect(options).toEqual({ owned: true });
+    });
+
+    it('pre-registers server body ID in idToBody', async () => {
+      const { plugin } = await createNetworkedController();
+      const syncClient = (plugin as any).syncClient;
+      const descriptor = syncClient.addBody.mock.calls[0][0];
+      expect((plugin as any).idToBody.has(descriptor.id)).toBe(true);
+    });
+
+    it('does not call syncClient.addBody in local mode', async () => {
+      const { plugin } = await createController();
+      expect((plugin as any).syncClient).toBeUndefined();
+    });
+
+    it('sends setPosition via syncClient.sendInput after integrate', async () => {
+      const { cc, ctrl, plugin } = await createNetworkedController(v3(0, 0, 0));
+      cc.setVelocity(v3(5, 0, 0));
+      ctrl.computedMovement.mockReturnValue({ x: 0.05, y: 0, z: 0 });
+      ctrl.numComputedCollisions.mockReturnValue(0);
+
+      cc.integrate(1 / 60, {
+        supportedState: CharacterSupportedState.SUPPORTED,
+        averageSurfaceNormal: v3(0, 1, 0),
+        averageSurfaceVelocity: v3(0, 0, 0),
+        averageAngularSurfaceVelocity: v3(0, 0, 0),
+        isSurfaceDynamic: false,
+      }, v3(0, -9.81, 0));
+
+      const syncClient = (plugin as any).syncClient;
+      expect(syncClient.sendInput).toHaveBeenCalledTimes(1);
+      const actions = syncClient.sendInput.mock.calls[0][0];
+      expect(actions).toHaveLength(1);
+      expect(actions[0].type).toBe('setPosition');
+      expect(actions[0].data.position.x).toBeCloseTo(0.05);
+    });
+
+    it('sends setPosition via syncClient.sendInput after moveWithCollisions', async () => {
+      const { cc, ctrl, plugin } = await createNetworkedController(v3(0, 0, 0));
+      ctrl.computedMovement.mockReturnValue({ x: 1, y: 0, z: 0 });
+      ctrl.numComputedCollisions.mockReturnValue(0);
+
+      cc.moveWithCollisions(v3(1, 0, 0));
+
+      const syncClient = (plugin as any).syncClient;
+      expect(syncClient.sendInput).toHaveBeenCalledTimes(1);
+      const actions = syncClient.sendInput.mock.calls[0][0];
+      expect(actions[0].type).toBe('setPosition');
+      expect(actions[0].data.position.x).toBe(1);
+    });
+
+    it('does not send setPosition in local mode', async () => {
+      const { cc, ctrl } = await createController(v3(0, 0, 0));
+      cc.setVelocity(v3(5, 0, 0));
+      ctrl.computedMovement.mockReturnValue({ x: 0.05, y: 0, z: 0 });
+      ctrl.numComputedCollisions.mockReturnValue(0);
+
+      cc.integrate(1 / 60, {
+        supportedState: CharacterSupportedState.SUPPORTED,
+        averageSurfaceNormal: v3(0, 1, 0),
+        averageSurfaceVelocity: v3(0, 0, 0),
+        averageAngularSurfaceVelocity: v3(0, 0, 0),
+        isSurfaceDynamic: false,
+      }, v3(0, -9.81, 0));
+
+      // Local mode plugin has no syncClient — no crash, no sends
+    });
+
+    it('calls syncClient.removeBody on dispose', async () => {
+      const { cc, plugin } = await createNetworkedController();
+      const syncClient = (plugin as any).syncClient;
+      const bodyId = syncClient.addBody.mock.calls[0][0].id;
+
+      cc.dispose();
+
+      expect(syncClient.removeBody).toHaveBeenCalledWith(bodyId);
+      expect((plugin as any).idToBody.has(bodyId)).toBe(false);
+    });
+
+    it('does not call syncClient.removeBody on dispose in local mode', async () => {
+      const { cc, plugin } = await createController();
+      cc.dispose();
+      // No syncClient, no crash
+      expect(plugin.world.removeCharacterController).toHaveBeenCalled();
     });
   });
 

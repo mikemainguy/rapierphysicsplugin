@@ -16,3 +16,13 @@ dist/
 
 # Coverage reports
 coverage/
+
+# macOS
+.DS_Store
+
+# Old IDE settings
+.idea-old/
+
+# vrek: keep only the exported log; the database is rebuilt with `vrek import`
+.vrek/*
+!.vrek/log.ndjson

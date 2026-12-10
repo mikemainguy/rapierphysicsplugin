@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ConstraintDescriptor, ConstraintUpdates } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from '../physics-world/pw-types.js';
+import { silentLogger } from '../logger.js';
 
 // --- Mocks ---
 
@@ -43,6 +44,8 @@ function makeCtx(overrides?: Partial<PhysicsWorldContext>): PhysicsWorldContext 
     constraintMap: new Map(),
     activeCollisionPairs: new Set(),
     eventQueue: {} as any,
+    characterControllerMap: new Map(),
+    logger: silentLogger,
     ...overrides,
   };
 }
