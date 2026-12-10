@@ -146,6 +146,7 @@ npm bugs @rapierphysicsplugin/client
 
 ## Release Notes
 
+- [v1.0.19](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_19.md) — Fix server crash from early queries, Havok-compatible shapes and raycasts (hit body/shape), working proximity queries, thin-instance fixes
 - [v1.0.18](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_18.md) — Networked character controller with server-side pushing, injectable pino-compatible server logger, extrapolation fix
 - [v1.0.16](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_16.md) — Character controller with WASD/jump/autostep, query pipeline fix for networked plugin, spring constraint demo
 - [v1.0.15](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_15.md) — Pre-step transform sync, multi-hit raycast, activation control
