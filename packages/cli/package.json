@@ -1,6 +1,6 @@
 {
   "name": "@rapierphysicsplugin/cli",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "type": "module",
   "license": "MIT",
   "description": "Report bugs and request features for rapierphysicsplugin",
