@@ -181,23 +181,27 @@ plugin.setTrigger(shape, true);
 
 ## Constraints (Joints)
 
+Constraints behave as they do in Babylon's Havok plugin: same axes, same frame, same defaults. Each rig in `constraints-real.test.ts` is checked against numbers measured with real Havok.
+
 ### Supported Constraint Types
 
-| Type | Class | Description |
+| Type | Class | What it allows (as in Havok) |
 |------|-------|-------------|
-| Ball and Socket | `BallAndSocketConstraint` | 3-DOF spherical joint, free rotation |
-| Hinge | `HingeConstraint` | 1 rotational DOF (door hinge, wheel axle) |
-| Slider | `SliderConstraint` | 1 translational DOF |
-| Prismatic | `PrismaticConstraint` | 1 translational DOF, rotations locked |
-| Distance | `DistanceConstraint` | Maintains distance (rope-like) |
-| Lock | `LockConstraint` | Rigid weld, no relative motion |
-| 6-DOF | `Physics6DoFConstraint` | Generic, configure each axis independently |
-| Spring | via 6-DOF with stiffness | Spring behavior via stiffness/damping |
+| Ball and Socket | `BallAndSocketConstraint` | Free rotation about the pivot |
+| Hinge | `HingeConstraint` | Rotation about the axis |
+| Slider | `SliderConstraint` | Sliding along the axis **and** turning about it |
+| Prismatic | `PrismaticConstraint` | Sliding along the axis only |
+| Distance | `DistanceConstraint` | A rigid rod: the pivots stay exactly this far apart, neither closer nor further |
+| Lock | `LockConstraint` | Nothing: a rigid weld |
+| 6-DOF | `Physics6DoFConstraint` | Per axis: limits `(0, 0)` lock it, other limits limit it, axes not listed are free |
+| Spring | `SpringConstraint` | Free between `minDistance` and `maxDistance`, a spring outside them |
+
+The joint frame follows Babylon: X is `axisA`/`axisB`, Y is `perpAxisA`/`perpAxisB` (by default a vector normal to the axis, picked the same way Babylon picks it). `ANGULAR_X` is rotation about the axis and `LINEAR_X` is sliding along it.
 
 ### Creating a Constraint
 
 ```ts
-import { HingeConstraint, PhysicsConstraintAxis, PhysicsConstraintMotorType } from '@babylonjs/core';
+import { HingeConstraint, PhysicsConstraintAxis, PhysicsConstraintAxisLimitMode, PhysicsConstraintMotorType } from '@babylonjs/core';
 
 const hinge = new HingeConstraint(
   new Vector3(0, 1, 0),    // pivot on body A
@@ -209,51 +213,61 @@ const hinge = new HingeConstraint(
 bodyA.addConstraint(bodyB, hinge);
 ```
 
+### Contacts Between Jointed Bodies
+
+As in Havok, two bodies joined by a constraint **do not collide with each other** unless the constraint was created with `collision: true`, which Babylon accepts in `Physics6DoFConstraint`'s parameters and in `new PhysicsConstraint(type, { ..., collision: true }, scene)`. Before 1.0.21 this plugin let them collide by default. Either way you can change it later:
+
+```ts
+plugin.setCollisionsEnabled(constraint, true);
+```
+
 ### Axis Limits
 
 ```ts
 // Limit rotation range (radians)
+plugin.setAxisMode(hinge, PhysicsConstraintAxis.ANGULAR_X, PhysicsConstraintAxisLimitMode.LIMITED);
 plugin.setAxisMinLimit(hinge, PhysicsConstraintAxis.ANGULAR_X, -Math.PI / 4);
 plugin.setAxisMaxLimit(hinge, PhysicsConstraintAxis.ANGULAR_X, Math.PI / 4);
 ```
 
+Any axis of any constraint can be changed at runtime. Changing an axis between free, limited and locked rebuilds the joint (the bodies keep their motion and every other setting).
+
+### Springs
+
+`SpringConstraint(pivotA, pivotB, axisA, axisB, minDistance, maxDistance, stiffness, damping, scene)` pulls with `stiffness` newtons per metre beyond `maxDistance` and pushes back inside `minDistance`; between the two the bodies move freely. A `Physics6DoFConstraint` limit on `LINEAR_DISTANCE` with `stiffness` and `damping` does the same. Havok's damping is about 14.5 times stronger than its number suggests, so this plugin scales `damping` the same way and a spring settles as it does under Havok.
+
 ### Enable/Disable
 
 ```ts
-plugin.setEnabled(constraint, false);  // Temporarily disable
-plugin.setEnabled(constraint, true);   // Re-enable
-
-// Allow/prevent collisions between constrained bodies
-plugin.setCollisionsEnabled(constraint, false);
+plugin.setEnabled(constraint, false);  // remove the joint; the bodies move freely
+plugin.setEnabled(constraint, true);   // rebuild it with the same settings
 ```
 
 ---
 
 ## Motors
 
-Motors drive a constraint axis toward a target velocity or position. They work on **hinge** (angular) and **slider/prismatic** (linear) constraints.
+Motors drive one axis of a constraint toward a target speed or position: an angular axis (hinge, slider, 6-DOF) or a linear one (slider, prismatic, 6-DOF).
 
 ### Motor Types
 
 | Type | Enum | Behavior |
 |------|------|----------|
-| None | `PhysicsConstraintMotorType.NONE` | No active drive (passive only) |
-| Velocity | `PhysicsConstraintMotorType.VELOCITY` | Drives toward target angular/linear velocity |
-| Position | `PhysicsConstraintMotorType.POSITION` | Drives toward target angle/position |
+| None | `PhysicsConstraintMotorType.NONE` | No drive; the axis's friction, if any, brakes it |
+| Velocity | `PhysicsConstraintMotorType.VELOCITY` | Drives toward a target angular/linear speed |
+| Position | `PhysicsConstraintMotorType.POSITION` | Drives toward a target angle/offset |
+
+**A motor needs a max force.** As in Havok, a motor with no `setAxisMotorMaxForce` does nothing. The max force is the most force (N) or torque (N·m) the motor applies, so it sets how fast it gets up to speed.
 
 ### Velocity Motor
-
-Spins/slides the joint at a constant speed:
 
 ```ts
 plugin.setAxisMotorType(hinge, PhysicsConstraintAxis.ANGULAR_X, PhysicsConstraintMotorType.VELOCITY);
 plugin.setAxisMotorTarget(hinge, PhysicsConstraintAxis.ANGULAR_X, 3);     // 3 rad/s
-plugin.setAxisMotorMaxForce(hinge, PhysicsConstraintAxis.ANGULAR_X, 500); // force limit
+plugin.setAxisMotorMaxForce(hinge, PhysicsConstraintAxis.ANGULAR_X, 500); // at most 500 N·m
 ```
 
 ### Position Motor
-
-Drives the joint to a specific angle or offset:
 
 ```ts
 plugin.setAxisMotorType(hinge, PhysicsConstraintAxis.ANGULAR_X, PhysicsConstraintMotorType.POSITION);
@@ -261,74 +275,49 @@ plugin.setAxisMotorTarget(hinge, PhysicsConstraintAxis.ANGULAR_X, Math.PI / 2); 
 plugin.setAxisMotorMaxForce(hinge, PhysicsConstraintAxis.ANGULAR_X, 500);
 ```
 
-### Stopping a Motor
+A position motor is a stiff, well-damped servo: it reaches its target in well under a second without overshoot, as fast as its max force allows.
 
-Setting the motor type to `NONE` fully disengages the motor. If friction is configured (see below), the joint decelerates. If not, it coasts freely.
+### Stopping a Motor
 
 ```ts
 plugin.setAxisMotorType(hinge, PhysicsConstraintAxis.ANGULAR_X, PhysicsConstraintMotorType.NONE);
 ```
 
-### Motor Parameters
-
-Position motors use hardcoded stiffness (1000) and damping (100). Velocity motors use damping (100) as the velocity-tracking force factor. These values work well for most scenarios but are not currently user-configurable per-joint at the local plugin level. Over the network, `stiffness` and `damping` fields are available in axis updates for fine-tuning.
+The axis then coasts, or is braked by its friction if it has any.
 
 ### Difference from Havok
 
-Havok's motor system maps directly to its internal constraint solver. Rapier implements motors through its `configureMotorVelocity()` and `configureMotorPosition()` APIs. The behavior is functionally equivalent but tuning parameters may need adjustment since the underlying solvers differ. In particular:
-
-- Havok's `motorMaxForce` directly limits the solver impulse. Rapier's max force similarly caps the motor force, but the response characteristics differ at high stiffness values.
-- Position motor stiffness/damping are hardcoded in the local plugin. If you need custom values, use the networked plugin where `stiffness` and `damping` are sent as part of constraint updates.
+- **Turning a motor off.** Havok keeps the axis spinning and ignores its friction after a motor has been on; here the friction takes over, as you would expect.
+- **Position motors on angular axes.** Havok's do nothing; here they turn the joint to the target angle.
 
 ---
 
 ## Axis Friction
 
-Axis friction creates passive resistance on a joint axis. When a motor is turned off, friction decelerates the joint to a stop instead of letting it coast freely.
-
-### How It Works
-
-Rapier has no native joint friction API. The plugin simulates friction by configuring a velocity motor that targets zero velocity, using the friction value as the damping coefficient. This produces a force proportional to (and opposing) the joint's velocity — exactly how friction behaves.
-
-When a motor is active (velocity or position), the motor's own damping handles resistance. Friction only takes effect when the motor type is `NONE`.
-
-### Usage
+Axis friction is a brake on one axis of a constraint: it resists motion with up to `friction` newtons (linear) or newton-metres (angular), as in Havok. It acts whenever the axis has no motor.
 
 ```ts
-// Set friction on a hinge's rotational axis
-plugin.setAxisFriction(hinge, PhysicsConstraintAxis.ANGULAR_X, 20);
-
-// Set friction on a slider's linear axis
-plugin.setAxisFriction(slider, PhysicsConstraintAxis.LINEAR_X, 30);
+plugin.setAxisFriction(hinge, PhysicsConstraintAxis.ANGULAR_X, 2);   // up to 2 N·m
+plugin.setAxisFriction(slider, PhysicsConstraintAxis.LINEAR_X, 30);  // up to 30 N
 ```
 
-### Friction Reference Values
-
-| Value | Effect |
-|-------|--------|
-| 0 | Frictionless — joint coasts indefinitely (default) |
-| 1 - 5 | Very light friction, slow deceleration |
-| 10 - 30 | Moderate friction, visibly decelerates over a few seconds |
-| 50 - 100 | Heavy friction, stops quickly |
-| 500+ | Near-instant stop |
+Since friction is a force, how fast it stops a joint depends on what it moves: 1 N·m stops a 1 kg, 1 m cube spinning at 3 rad/s in half a second.
 
 ### Typical Pattern: Motor with Friction
 
 ```ts
-// Set up motor and friction together
 plugin.setAxisMotorType(hinge, axis, PhysicsConstraintMotorType.VELOCITY);
 plugin.setAxisMotorTarget(hinge, axis, 3);       // spin at 3 rad/s
 plugin.setAxisMotorMaxForce(hinge, axis, 500);
-plugin.setAxisFriction(hinge, axis, 20);         // friction for when motor is off
+plugin.setAxisFriction(hinge, axis, 20);         // brake for when the motor is off
 
-// Later, turn off motor — friction takes over
+// Later, turn off the motor: friction brings the joint to a stop
 plugin.setAxisMotorType(hinge, axis, PhysicsConstraintMotorType.NONE);
-// Joint decelerates to a stop due to friction
 ```
 
-### Difference from Havok
+### How It Works
 
-Havok applies joint friction directly through its constraint solver. This plugin uses a velocity motor to simulate friction, which is functionally similar but may produce slightly different deceleration curves. The friction value maps to Rapier's motor damping coefficient rather than a Coulomb friction model.
+Rapier has no joint friction, so the plugin uses a motor that targets zero speed with the friction as its max force. Joint springs and rods are applied the same way, by a motor set before each step.
 
 ---
 
@@ -539,8 +528,10 @@ console.log(plugin.bytesSent, plugin.bytesReceived);
 | Physics engine | Havok (proprietary) | Rapier (open source, WASM) |
 | Solver | Iterative impulse solver | Superspiel/PGS solver |
 | CCD | Configurable per-body | Always enabled on dynamic bodies |
-| Joint friction | Native solver parameter | Simulated via velocity motor damping |
-| Motor stiffness/damping | Configurable per-motor | Hardcoded (stiffness=1000, damping=100) locally; configurable over network |
+| Joint friction | Native solver parameter | A zero-speed motor capped at the friction force; same braking force |
+| Motor switched to NONE | Keeps spinning, friction ignored | Friction takes over |
+| Position motor on an angular axis | Does nothing | Turns to the target |
+| Spring and distance correction | Stiff | A spring held inside its minimum, or a distance joint started far from its length, moves back to it more slowly |
 | Sleep/island management | Configurable | Managed by Rapier, not exposed |
 | `COLLISION_CONTINUED` | Native event | Synthesized from active pair tracking |
 | Heightfield storage | Row-major | Column-major (Rapier convention) |
@@ -557,7 +548,7 @@ The plugin implements the full `IPhysicsEnginePluginV2` interface. You can swap 
 Physics behavior may differ between Havok and Rapier because the underlying solvers work differently. Common areas where tuning may be needed:
 
 - **Restitution (bounciness)** — Rapier tends to be slightly more bouncy at the same restitution values
-- **Motor response** — position motors may overshoot or oscillate differently due to hardcoded stiffness/damping
+- **Motor response** — velocity motors reach their speed in about the same time as Havok's for the same max force; position motors are critically damped servos
 - **Stacking stability** — Rapier handles deep stacks well but may behave differently from Havok with many small overlapping bodies
 - **Joint compliance** — joints under heavy load may flex differently
 
@@ -580,9 +571,7 @@ Physics behavior may differ between Havok and Rapier because the underlying solv
 | Feature | Limitation |
 |---------|-----------|
 | Query shapes | Trimesh and heightfield cannot be used as query shapes (Rapier limitation) |
-| Motor stiffness/damping | Hardcoded at stiffness=1000, damping=100 in the local plugin. Configurable over the network via `stiffness`/`damping` fields in axis updates. |
 | Per-body CCD | CCD is always enabled on dynamic bodies and cannot be disabled or configured per-body |
-| Axis limits on 6-DOF | Axis limits are applied during constraint creation for 6-DOF joints but per-axis runtime limit changes are only supported on hinge and slider/prismatic types |
 | Container collider | Container (compound) shapes use a minimal placeholder collider internally. Children are added as separate colliders with local transforms. |
 
 ### Networking Limitations

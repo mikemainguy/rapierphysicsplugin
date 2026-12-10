@@ -45,7 +45,8 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import { DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING } from '@rapierphysicsplugin/shared';
 import type { FluidSettings, BodyFluidSettings } from '@rapierphysicsplugin/shared';
-import { resetForces, wakeDynamicBodies } from '@rapierphysicsplugin/shared';
+import { resetForces, wakeDynamicBodies, stepJoints } from '@rapierphysicsplugin/shared';
+import type { ManagedJoint } from '@rapierphysicsplugin/shared';
 import * as fluidOps from './fluid-ops.js';
 import type { FluidSettingsInput } from './fluid-ops.js';
 import type { AxisConfig, ShapeRawData } from './types.js';
@@ -115,10 +116,9 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public shapeFilterCollide = new Map<PhysicsShape, number>();
   public bodyCollisionObservables = new Map<PhysicsBody, Observable<IPhysicsCollisionEvent>>();
   public bodyCollisionEndedObservables = new Map<PhysicsBody, Observable<IBasePhysicsCollisionEvent>>();
-  public constraintToJoint = new Map<PhysicsConstraint, RAPIER.ImpulseJoint>();
+  public constraintToJoint = new Map<PhysicsConstraint, ManagedJoint>();
   public constraintBodies = new Map<PhysicsConstraint, { body: PhysicsBody; childBody: PhysicsBody }>();
   public constraintAxisState = new Map<PhysicsConstraint, Map<number, AxisConfig>>();
-  public constraintEnabled = new Map<PhysicsConstraint, boolean>();
   public constraintDescriptors = new Map<PhysicsConstraint, { body: PhysicsBody; childBody: PhysicsBody }>();
   public collisionCallbackEnabled = new Set<PhysicsBody>();
   public collisionEndedCallbackEnabled = new Set<PhysicsBody>();
@@ -177,6 +177,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
       this.setPhysicsBodyTransformation(body, body.transformNode);
     }
     fluidOps.stepFluids(this);
+    stepJoints(this.world);
     this.world.step(this.eventQueue);
     // Forces (applyForce, applyTorque, fluids) last one step, as in Babylon and Havok.
     resetForces(this.world, this.forcedBodies);
@@ -450,7 +451,6 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
     this.constraintToJoint.clear();
     this.constraintBodies.clear();
     this.constraintAxisState.clear();
-    this.constraintEnabled.clear();
     this.constraintDescriptors.clear();
     this.collisionCallbackEnabled.clear();
     this.collisionEndedCallbackEnabled.clear();

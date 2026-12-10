@@ -325,14 +325,15 @@ describe('remote-body-ops', () => {
 
     it('removes remote constraint joints', () => {
       const state = makeState();
-      const joint1 = {} as any;
-      const joint2 = {} as any;
+      const joint1 = { remove: vi.fn() } as any;
+      const joint2 = { remove: vi.fn() } as any;
       state.remoteConstraintJoints.set('c1', joint1);
       state.remoteConstraintJoints.set('c2', joint2);
 
       handleSimulationStarted(state, {} as any);
 
-      expect(state.world.removeImpulseJoint).toHaveBeenCalledTimes(2);
+      expect(joint1.remove).toHaveBeenCalled();
+      expect(joint2.remove).toHaveBeenCalled();
       expect(state.remoteConstraintJoints.size).toBe(0);
       expect(state.constraintToNetId.size).toBe(0);
       expect(state.localConstraintIds.size).toBe(0);

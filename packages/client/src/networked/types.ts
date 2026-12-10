@@ -22,7 +22,7 @@ import type {
   PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
-import type { MassOverride } from '@rapierphysicsplugin/shared';
+import type { MassOverride, ManagedJoint } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from '../rapier/types.js';
 import type { PhysicsSyncClient } from '../sync/sync-client.js';
 
@@ -149,7 +149,7 @@ export interface NetworkedPluginState extends RapierPluginState {
   textureObjectUrls: Map<string, string>;
   constraintToNetId: Map<PhysicsConstraint, string>;
   localConstraintIds: Set<string>;
-  remoteConstraintJoints: Map<string, RAPIER.ImpulseJoint>;
+  remoteConstraintJoints: Map<string, ManagedJoint>;
   /** What the user passed to setMassProperties, sent to the server with the body. */
   bodyMassOverride: Map<PhysicsBody, MassOverride>;
   collisionCount: number;

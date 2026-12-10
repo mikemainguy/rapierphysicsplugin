@@ -155,7 +155,6 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
     constraintToJoint: new Map(),
     constraintBodies: new Map(),
     constraintAxisState: new Map(),
-    constraintEnabled: new Map(),
     constraintDescriptors: new Map(),
     collisionCallbackEnabled: new Set(),
     collisionEndedCallbackEnabled: new Set(),

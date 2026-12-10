@@ -96,9 +96,7 @@ export function handleSimulationStarted(
   state.textureObjectUrls.clear();
   state.collisionCount = 0;
 
-  for (const [, joint] of state.remoteConstraintJoints) {
-    state.world.removeImpulseJoint(joint, true);
-  }
+  for (const [, joint] of state.remoteConstraintJoints) joint.remove();
   state.remoteConstraintJoints.clear();
   state.constraintToNetId.clear();
   state.localConstraintIds.clear();

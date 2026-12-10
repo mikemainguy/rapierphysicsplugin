@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import {
   contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText,
   combineModeMismatch, combineModeWarningText, DEFAULT_FRICTION_COMBINE, DEFAULT_RESTITUTION_COMBINE,
-  applyFluids, resetForces,
+  applyFluids, resetForces, stepJoints,
 } from '@rapierphysicsplugin/shared';
 import type { FluidRegion, BodyFluidSettings } from '@rapierphysicsplugin/shared';
 import type { CollisionEventData } from '@rapierphysicsplugin/shared';
@@ -47,6 +47,7 @@ function stepFluids(ctx: PhysicsWorldContext): void {
 
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
   stepFluids(ctx);
+  stepJoints(ctx.world);
   ctx.world.step(ctx.eventQueue);
   // Forces (applyForce inputs, fluids) last one step, as in Babylon and Havok.
   resetForces(ctx.world, ctx.forcedBodies);

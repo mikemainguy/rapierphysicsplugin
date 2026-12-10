@@ -308,6 +308,10 @@ export interface ConstraintDescriptor {
     axis: number;
     minLimit?: number;
     maxLimit?: number;
+    /** Soft limit (Babylon's SpringConstraint on the distance axis). */
+    stiffness?: number;
+    damping?: number;
   }>;
+  /** Bodies joined by the constraint collide only when true (Babylon's default is off). */
   collision?: boolean;
 }

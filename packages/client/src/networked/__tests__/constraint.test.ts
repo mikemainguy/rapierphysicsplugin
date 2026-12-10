@@ -18,6 +18,7 @@ const mockRigidBody = {
   isFixed: () => false,
   isDynamic: () => true,
   bodyType: () => 0,
+  isValid: () => true,
 };
 
 const mockRigidBody2 = { ...mockRigidBody, handle: 2 };
@@ -30,7 +31,21 @@ class MockQuaternion {
   constructor(public x = 0, public y = 0, public z = 0, public w = 1) {}
 }
 
+const rawJointSet = {
+  jointSetLimits: vi.fn(),
+  jointConfigureMotor: vi.fn(),
+  jointConfigureMotorVelocity: vi.fn(),
+  jointConfigureMotorPosition: vi.fn(),
+  jointConfigureMotorModel: vi.fn(),
+  jointSetMotorMaxForce: vi.fn(),
+};
+
 const mockJoint = {
+  handle: 1,
+  rawSet: rawJointSet,
+  isValid: () => true,
+  setLocalFrame1: vi.fn(),
+  setLocalFrame2: vi.fn(),
   setContactsEnabled: vi.fn(),
   setEnabled: vi.fn(),
   setLimits: vi.fn(),

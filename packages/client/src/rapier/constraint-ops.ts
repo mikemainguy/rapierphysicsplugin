@@ -1,49 +1,42 @@
-import type RAPIER from '@dimforge/rapier3d-compat';
-import {
-  PhysicsConstraintType,
-  PhysicsConstraintAxis,
-  PhysicsConstraintMotorType,
-} from '@babylonjs/core';
+import { PhysicsConstraintType } from '@babylonjs/core';
 import type {
   PhysicsBody,
   PhysicsConstraint,
+  PhysicsConstraintAxis,
   PhysicsConstraintAxisLimitMode,
+  PhysicsConstraintMotorType,
   ConstrainedBodyPair,
   Nullable,
 } from '@babylonjs/core';
 import type { ConstraintDescriptor } from '@rapierphysicsplugin/shared';
-import { createJointData } from '@rapierphysicsplugin/shared';
+import { ManagedJoint } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState, AxisConfig } from './types.js';
 import { v3toVec } from './types.js';
 import { getInstanceRigidBody } from './body-ops.js';
 
+function wireType(type: PhysicsConstraintType): ConstraintDescriptor['type'] {
+  switch (type) {
+    case PhysicsConstraintType.DISTANCE: return 'distance';
+    case PhysicsConstraintType.HINGE: return 'hinge';
+    case PhysicsConstraintType.SLIDER: return 'slider';
+    case PhysicsConstraintType.LOCK: return 'lock';
+    case PhysicsConstraintType.PRISMATIC: return 'prismatic';
+    case PhysicsConstraintType.SIX_DOF: return 'six_dof';
+    default: return 'ball_and_socket';
+  }
+}
+
+/** A Babylon constraint as a wire descriptor (also what the local joint is built from). */
 export function buildConstraintDescriptor(constraint: PhysicsConstraint): ConstraintDescriptor {
   const opts = (constraint as any)._options ?? {};
-  const cType = (constraint as any)._type as PhysicsConstraintType;
+  const type = wireType((constraint as any)._type as PhysicsConstraintType);
+  const limits = (constraint as any).limits as ConstraintDescriptor['limits'] | undefined;
 
-  let type: ConstraintDescriptor['type'];
-  switch (cType) {
-    case PhysicsConstraintType.BALL_AND_SOCKET: type = 'ball_and_socket'; break;
-    case PhysicsConstraintType.DISTANCE: type = 'distance'; break;
-    case PhysicsConstraintType.HINGE: type = 'hinge'; break;
-    case PhysicsConstraintType.SLIDER: type = 'slider'; break;
-    case PhysicsConstraintType.LOCK: type = 'lock'; break;
-    case PhysicsConstraintType.PRISMATIC: type = 'prismatic'; break;
-    case PhysicsConstraintType.SIX_DOF: type = 'six_dof'; break;
-    default: type = 'ball_and_socket';
-  }
-
-  const sixDofLimits = (constraint as any).limits as Array<{ axis: number; minLimit?: number; maxLimit?: number; stiffness?: number; damping?: number }> | undefined;
-  let isSpring = false;
-  if (type === 'six_dof' && sixDofLimits) {
-    isSpring = sixDofLimits.some(l => l.stiffness !== undefined && l.stiffness > 0);
-  }
-
-  const desc: ConstraintDescriptor = {
+  return {
     id: '',
     bodyIdA: '',
     bodyIdB: '',
-    type: isSpring ? 'spring' : type,
+    type,
     pivotA: opts.pivotA ? v3toVec(opts.pivotA) : undefined,
     pivotB: opts.pivotB ? v3toVec(opts.pivotB) : undefined,
     axisA: opts.axisA ? v3toVec(opts.axisA) : undefined,
@@ -52,36 +45,25 @@ export function buildConstraintDescriptor(constraint: PhysicsConstraint): Constr
     perpAxisB: opts.perpAxisB ? v3toVec(opts.perpAxisB) : undefined,
     maxDistance: opts.maxDistance,
     collision: opts.collision,
+    limits: type === 'six_dof' && limits
+      ? limits.map((l) => ({ axis: l.axis, minLimit: l.minLimit, maxLimit: l.maxLimit, stiffness: l.stiffness, damping: l.damping }))
+      : undefined,
   };
-
-  if (isSpring && sixDofLimits) {
-    const springLimit = sixDofLimits.find(l => l.stiffness !== undefined);
-    if (springLimit) {
-      desc.stiffness = springLimit.stiffness;
-      desc.damping = springLimit.damping;
-    }
-  }
-
-  if (type === 'six_dof' && !isSpring && sixDofLimits) {
-    desc.limits = sixDofLimits.map(l => ({
-      axis: l.axis,
-      minLimit: l.minLimit,
-      maxLimit: l.maxLimit,
-    }));
-  }
-
-  return desc;
 }
 
-export function createJointFromConstraint(
-  state: RapierPluginState,
-  constraint: PhysicsConstraint,
-  rbA: RAPIER.RigidBody,
-  rbB: RAPIER.RigidBody,
-): RAPIER.ImpulseJoint {
-  const desc = buildConstraintDescriptor(constraint);
-  const jointData = createJointData(state.rapier, desc);
-  return state.world.createImpulseJoint(jointData, rbA, rbB, true);
+/** The constraint's joint, if it has been added to two bodies. */
+function managed(state: RapierPluginState, constraint: PhysicsConstraint): ManagedJoint | undefined {
+  return state.constraintToJoint.get(constraint);
+}
+
+/** Per-axis settings made through setAxis*, kept across joint rebuilds (and set before the joint exists). */
+function axisOverrides(state: RapierPluginState, constraint: PhysicsConstraint): Map<number, AxisConfig> {
+  let axes = state.constraintAxisState.get(constraint);
+  if (!axes) {
+    axes = new Map();
+    state.constraintAxisState.set(constraint, axes);
+  }
+  return axes;
 }
 
 export function initConstraint(
@@ -98,236 +80,105 @@ export function initConstraint(
   const rbB = getInstanceRigidBody(state, childBody, childInstanceIndex);
   if (!rbA || !rbB) return;
 
-  const joint = createJointFromConstraint(state, constraint, rbA, rbB);
+  const joint = new ManagedJoint(state.rapier, state.world, buildConstraintDescriptor(constraint), rbA, rbB, axisOverrides(state, constraint));
   state.constraintToJoint.set(constraint, joint);
   state.constraintBodies.set(constraint, { body, childBody });
-  state.constraintEnabled.set(constraint, true);
-
-  const opts = (constraint as any)._options;
-  if (opts?.collision === false) {
-    joint.setContactsEnabled(false);
-  }
-
-  applyInitialLimits(constraint, joint);
-}
-
-function applyInitialLimits(constraint: PhysicsConstraint, joint: RAPIER.ImpulseJoint): void {
-  const sixDofLimits = (constraint as any).limits as Array<{ axis: number; minLimit?: number; maxLimit?: number }> | undefined;
-  if (!sixDofLimits) return;
-
-  const cType = (constraint as any)._type as PhysicsConstraintType;
-  if (cType === PhysicsConstraintType.HINGE) {
-    const angLim = sixDofLimits.find(l => l.axis === PhysicsConstraintAxis.ANGULAR_X);
-    if (angLim && angLim.minLimit !== undefined && angLim.maxLimit !== undefined) {
-      (joint as any).setLimits?.(angLim.minLimit, angLim.maxLimit);
-    }
-  } else if (cType === PhysicsConstraintType.SLIDER || cType === PhysicsConstraintType.PRISMATIC) {
-    const linLim = sixDofLimits.find(l => l.axis === PhysicsConstraintAxis.LINEAR_X);
-    if (linLim && linLim.minLimit !== undefined && linLim.maxLimit !== undefined) {
-      (joint as any).setLimits?.(linLim.minLimit, linLim.maxLimit);
-    }
-  }
 }
 
 export function disposeConstraint(state: RapierPluginState, constraint: PhysicsConstraint): void {
-  const joint = state.constraintToJoint.get(constraint);
-  if (joint) {
-    state.world.removeImpulseJoint(joint, true);
-    state.constraintToJoint.delete(constraint);
-  }
+  managed(state, constraint)?.remove();
+  state.constraintToJoint.delete(constraint);
   state.constraintBodies.delete(constraint);
   state.constraintAxisState.delete(constraint);
-  state.constraintEnabled.delete(constraint);
   state.constraintDescriptors.delete(constraint);
 }
 
 export function setEnabled(state: RapierPluginState, constraint: PhysicsConstraint, isEnabled: boolean): void {
-  const currentlyEnabled = state.constraintEnabled.get(constraint) ?? true;
-  if (isEnabled === currentlyEnabled) return;
-
-  if (!isEnabled) {
-    const joint = state.constraintToJoint.get(constraint);
-    if (joint) {
-      state.world.removeImpulseJoint(joint, true);
-      state.constraintToJoint.delete(constraint);
-    }
-    state.constraintEnabled.set(constraint, false);
-  } else {
-    const pair = state.constraintBodies.get(constraint);
-    if (pair) {
-      const rbA = state.bodyToRigidBody.get(pair.body);
-      const rbB = state.bodyToRigidBody.get(pair.childBody);
-      if (rbA && rbB) {
-        const joint = createJointFromConstraint(state, constraint, rbA, rbB);
-        state.constraintToJoint.set(constraint, joint);
-
-        const opts = (constraint as any)._options;
-        if (opts?.collision === false) {
-          joint.setContactsEnabled(false);
-        }
-      }
-    }
-    state.constraintEnabled.set(constraint, true);
-  }
+  managed(state, constraint)?.setEnabled(isEnabled);
 }
 
 export function getEnabled(state: RapierPluginState, constraint: PhysicsConstraint): boolean {
-  return state.constraintEnabled.get(constraint) ?? true;
+  return managed(state, constraint)?.enabled ?? true;
 }
 
 export function setCollisionsEnabled(state: RapierPluginState, constraint: PhysicsConstraint, isEnabled: boolean): void {
-  const joint = state.constraintToJoint.get(constraint);
-  if (joint) {
-    joint.setContactsEnabled(isEnabled);
-  }
+  managed(state, constraint)?.setCollisionsEnabled(isEnabled);
 }
 
 export function getCollisionsEnabled(state: RapierPluginState, constraint: PhysicsConstraint): boolean {
-  const joint = state.constraintToJoint.get(constraint);
+  const joint = managed(state, constraint);
+  return joint ? joint.collisionsEnabled : (constraint as any)._options?.collision === true;
+}
+
+/** Changes one axis: on the joint if there is one, else remembered for when it is made. */
+function setAxis(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, change: AxisConfig): void {
+  const joint = managed(state, constraint);
   if (joint) {
-    return joint.contactsEnabled();
+    joint.setAxis(axis, change);
+  } else {
+    const axes = axisOverrides(state, constraint);
+    axes.set(axis, { ...axes.get(axis), ...change });
   }
-  return true;
 }
 
-function ensureAxisConfig(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): AxisConfig {
-  let axisMap = state.constraintAxisState.get(constraint);
-  if (!axisMap) {
-    axisMap = new Map();
-    state.constraintAxisState.set(constraint, axisMap);
-  }
-  let config = axisMap.get(axis);
-  if (!config) {
-    config = {};
-    axisMap.set(axis, config);
-  }
-  return config;
-}
-
-function getAxisConfig(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): AxisConfig | undefined {
+function getAxis(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): AxisConfig | undefined {
   return state.constraintAxisState.get(constraint)?.get(axis);
 }
 
 export function setAxisFriction(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, friction: number): void {
-  ensureAxisConfig(state, constraint, axis).friction = friction;
-  applyMotorToJoint(state, constraint);
+  setAxis(state, constraint, axis, { friction });
 }
 
 export function getAxisFriction(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): Nullable<number> {
-  return getAxisConfig(state, constraint, axis)?.friction ?? null;
+  return getAxis(state, constraint, axis)?.friction ?? null;
 }
 
 export function setAxisMode(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, limitMode: PhysicsConstraintAxisLimitMode): void {
-  ensureAxisConfig(state, constraint, axis).mode = limitMode;
-  applyAxisLimitsToJoint(state, constraint);
+  setAxis(state, constraint, axis, { mode: limitMode });
 }
 
 export function getAxisMode(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): Nullable<PhysicsConstraintAxisLimitMode> {
-  return getAxisConfig(state, constraint, axis)?.mode ?? null;
+  return getAxis(state, constraint, axis)?.mode ?? null;
 }
 
 export function setAxisMinLimit(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, minLimit: number): void {
-  ensureAxisConfig(state, constraint, axis).minLimit = minLimit;
-  applyAxisLimitsToJoint(state, constraint);
+  setAxis(state, constraint, axis, { minLimit });
 }
 
 export function getAxisMinLimit(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): Nullable<number> {
-  return getAxisConfig(state, constraint, axis)?.minLimit ?? null;
+  return getAxis(state, constraint, axis)?.minLimit ?? null;
 }
 
 export function setAxisMaxLimit(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, limit: number): void {
-  ensureAxisConfig(state, constraint, axis).maxLimit = limit;
-  applyAxisLimitsToJoint(state, constraint);
+  setAxis(state, constraint, axis, { maxLimit: limit });
 }
 
 export function getAxisMaxLimit(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): Nullable<number> {
-  return getAxisConfig(state, constraint, axis)?.maxLimit ?? null;
-}
-
-function applyAxisLimitsToJoint(state: RapierPluginState, constraint: PhysicsConstraint): void {
-  const joint = state.constraintToJoint.get(constraint);
-  if (!joint) return;
-
-  const cType = (constraint as any)._type as PhysicsConstraintType;
-
-  if (cType === PhysicsConstraintType.HINGE) {
-    const angConfig = getAxisConfig(state, constraint, PhysicsConstraintAxis.ANGULAR_X);
-    if (angConfig?.minLimit !== undefined && angConfig?.maxLimit !== undefined) {
-      (joint as any).setLimits?.(angConfig.minLimit, angConfig.maxLimit);
-    }
-  } else if (cType === PhysicsConstraintType.SLIDER || cType === PhysicsConstraintType.PRISMATIC) {
-    const linConfig = getAxisConfig(state, constraint, PhysicsConstraintAxis.LINEAR_X);
-    if (linConfig?.minLimit !== undefined && linConfig?.maxLimit !== undefined) {
-      (joint as any).setLimits?.(linConfig.minLimit, linConfig.maxLimit);
-    }
-  }
+  return getAxis(state, constraint, axis)?.maxLimit ?? null;
 }
 
 export function setAxisMotorType(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, motorType: PhysicsConstraintMotorType): void {
-  ensureAxisConfig(state, constraint, axis).motorType = motorType;
-  applyMotorToJoint(state, constraint);
+  setAxis(state, constraint, axis, { motorType });
 }
 
 export function getAxisMotorType(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): Nullable<PhysicsConstraintMotorType> {
-  return getAxisConfig(state, constraint, axis)?.motorType ?? null;
+  return getAxis(state, constraint, axis)?.motorType ?? null;
 }
 
 export function setAxisMotorTarget(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, target: number): void {
-  ensureAxisConfig(state, constraint, axis).motorTarget = target;
-  applyMotorToJoint(state, constraint);
+  setAxis(state, constraint, axis, { motorTarget: target });
 }
 
 export function getAxisMotorTarget(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): Nullable<number> {
-  return getAxisConfig(state, constraint, axis)?.motorTarget ?? null;
+  return getAxis(state, constraint, axis)?.motorTarget ?? null;
 }
 
 export function setAxisMotorMaxForce(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis, maxForce: number): void {
-  ensureAxisConfig(state, constraint, axis).motorMaxForce = maxForce;
-  applyMotorToJoint(state, constraint);
+  setAxis(state, constraint, axis, { motorMaxForce: maxForce });
 }
 
 export function getAxisMotorMaxForce(state: RapierPluginState, constraint: PhysicsConstraint, axis: PhysicsConstraintAxis): Nullable<number> {
-  return getAxisConfig(state, constraint, axis)?.motorMaxForce ?? null;
-}
-
-function applyMotorToJoint(state: RapierPluginState, constraint: PhysicsConstraint): void {
-  const joint = state.constraintToJoint.get(constraint);
-  if (!joint) return;
-
-  const cType = (constraint as any)._type as PhysicsConstraintType;
-
-  let config: AxisConfig | undefined;
-  if (cType === PhysicsConstraintType.HINGE) {
-    config = getAxisConfig(state, constraint, PhysicsConstraintAxis.ANGULAR_X);
-  } else if (cType === PhysicsConstraintType.SLIDER || cType === PhysicsConstraintType.PRISMATIC) {
-    config = getAxisConfig(state, constraint, PhysicsConstraintAxis.LINEAR_X);
-  }
-
-  if (!config) return;
-
-  const target = config.motorTarget ?? 0;
-  const stiffness = 1000;
-  const damping = 100;
-  const friction = config.friction ?? 0;
-
-  if (config.motorType === PhysicsConstraintMotorType.VELOCITY) {
-    (joint as any).configureMotorVelocity?.(target, damping);
-  } else if (config.motorType === PhysicsConstraintMotorType.POSITION) {
-    (joint as any).configureMotorPosition?.(target, stiffness, damping);
-  } else if (friction > 0) {
-    // NONE with friction — velocity motor targeting 0, friction as damping
-    (joint as any).configureMotorVelocity?.(0, friction);
-  } else if (config.motorType !== undefined) {
-    // NONE, no friction — fully neutralize
-    (joint as any).configureMotor?.(0, 0, 0, 0);
-    (joint as any).setMotorMaxForce?.(0);
-  } else {
-    return; // no motor configured at all
-  }
-
-  if (config.motorMaxForce !== undefined) {
-    (joint as any).setMotorMaxForce?.(config.motorMaxForce);
-  }
+  return getAxis(state, constraint, axis)?.motorMaxForce ?? null;
 }
 
 export function getBodiesUsingConstraint(state: RapierPluginState, constraint: PhysicsConstraint): ConstrainedBodyPair[] {

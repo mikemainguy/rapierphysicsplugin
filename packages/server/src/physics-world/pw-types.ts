@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Logger } from '../logger.js';
+import type { ManagedJoint } from '@rapierphysicsplugin/shared';
 
 export interface CharacterControllerEntry {
   controller: RAPIER.KinematicCharacterController;
@@ -34,7 +35,7 @@ export interface PhysicsWorldContext {
   bodyMap: Map<string, RAPIER.RigidBody>;
   colliderMap: Map<string, RAPIER.Collider[]>;
   colliderHandleToBodyId: Map<number, string>;
-  constraintMap: Map<string, RAPIER.ImpulseJoint>;
+  constraintMap: Map<string, ManagedJoint>;
   activeCollisionPairs: Set<string>;
   eventQueue: RAPIER.EventQueue;
   characterControllerMap: Map<string, CharacterControllerEntry>;

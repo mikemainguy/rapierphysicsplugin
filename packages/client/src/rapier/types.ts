@@ -10,7 +10,7 @@ import type {
   IBasePhysicsCollisionEvent,
 } from '@babylonjs/core';
 import type { Vector3, Quaternion } from '@babylonjs/core';
-import type { Vec3, MassOverride, MassProps } from '@rapierphysicsplugin/shared';
+import type { Vec3, MassOverride, MassProps, ManagedJoint } from '@rapierphysicsplugin/shared';
 import { PhysicsConstraintAxisLimitMode, PhysicsConstraintMotorType } from '@babylonjs/core';
 
 export interface AxisConfig {
@@ -74,10 +74,10 @@ export interface RapierPluginState {
   shapeRawData: Map<PhysicsShape, ShapeRawData>;
   bodyCollisionObservables: Map<PhysicsBody, Observable<IPhysicsCollisionEvent>>;
   bodyCollisionEndedObservables: Map<PhysicsBody, Observable<IBasePhysicsCollisionEvent>>;
-  constraintToJoint: Map<PhysicsConstraint, RAPIER.ImpulseJoint>;
+  /** The Rapier joint behind each constraint (rebuilt when Rapier needs it). */
+  constraintToJoint: Map<PhysicsConstraint, ManagedJoint>;
   constraintBodies: Map<PhysicsConstraint, { body: PhysicsBody; childBody: PhysicsBody }>;
   constraintAxisState: Map<PhysicsConstraint, Map<number, AxisConfig>>;
-  constraintEnabled: Map<PhysicsConstraint, boolean>;
   constraintDescriptors: Map<PhysicsConstraint, { body: PhysicsBody; childBody: PhysicsBody }>;
   collisionCallbackEnabled: Set<PhysicsBody>;
   collisionEndedCallbackEnabled: Set<PhysicsBody>;

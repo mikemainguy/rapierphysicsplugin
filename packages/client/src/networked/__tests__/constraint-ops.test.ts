@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@rapierphysicsplugin/shared', () => ({
-  createJointData: vi.fn().mockReturnValue({ fake: 'jointData' }),
+  // The joint itself is tested against real Rapier (constraints-real.test.ts); here only the wiring.
+  ManagedJoint: vi.fn().mockImplementation((rapier, world, descriptor, rbA, rbB) => ({
+    rapier, world, descriptor, rbA, rbB, remove: vi.fn(), applyUpdates: vi.fn(),
+  })),
 }));
 
 vi.mock('../../rapier/constraint-ops.js', () => ({
@@ -15,7 +18,6 @@ vi.mock('../../rapier/constraint-ops.js', () => ({
 }));
 
 import {
-  applyUpdatesToJoint,
   onAddConstraint,
   onDisposeConstraint,
   sendConstraintUpdate,
@@ -23,7 +25,7 @@ import {
   handleConstraintRemoved,
   handleConstraintUpdated,
 } from '../constraint-ops.js';
-import { createJointData } from '@rapierphysicsplugin/shared';
+import { ManagedJoint } from '@rapierphysicsplugin/shared';
 import { buildConstraintDescriptor } from '../../rapier/constraint-ops.js';
 
 function makeJointMock() {
@@ -68,147 +70,6 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// applyUpdatesToJoint
-// ---------------------------------------------------------------------------
-describe('applyUpdatesToJoint', () => {
-  it('sets enabled', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, { enabled: false });
-    expect(joint.setEnabled).toHaveBeenCalledWith(false);
-  });
-
-  it('sets collisions enabled', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, { collisionsEnabled: true });
-    expect(joint.setContactsEnabled).toHaveBeenCalledWith(true);
-  });
-
-  it('sets limits from axis updates', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, minLimit: -1, maxLimit: 1 }],
-    });
-    expect(joint.setLimits).toHaveBeenCalledWith(-1, 1);
-  });
-
-  it('velocity motor (type=1) calls configureMotorVelocity', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 1, motorTarget: 5, damping: 50 }],
-    });
-    expect(joint.configureMotorVelocity).toHaveBeenCalledWith(5, 50);
-  });
-
-  it('position motor (type=2) calls configureMotorPosition', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 2, motorTarget: 3, stiffness: 500, damping: 200 }],
-    });
-    expect(joint.configureMotorPosition).toHaveBeenCalledWith(3, 500, 200);
-  });
-
-  it('NONE motor (type=0) with friction > 0 calls configureMotorVelocity(0, friction)', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 0, friction: 25 }],
-    });
-    expect(joint.configureMotorVelocity).toHaveBeenCalledWith(0, 25);
-  });
-
-  it('NONE motor (type=0) with no friction calls configureMotor(0,0,0,0) and setMotorMaxForce(0)', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 0 }],
-    });
-    expect(joint.configureMotor).toHaveBeenCalledWith(0, 0, 0, 0);
-    expect(joint.setMotorMaxForce).toHaveBeenCalledWith(0);
-  });
-
-  it('uses default values (target=0, stiffness=1000, damping=100) when not specified', () => {
-    const joint = makeJointMock();
-    // type=2 (position) without explicit target/stiffness/damping
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 2 }],
-    });
-    expect(joint.configureMotorPosition).toHaveBeenCalledWith(0, 1000, 100);
-  });
-
-  it('motorTarget update without existing config is a no-op', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorTarget: 10 }],
-    });
-    expect(joint.configureMotorVelocity).not.toHaveBeenCalled();
-    expect(joint.configureMotorPosition).not.toHaveBeenCalled();
-    expect(joint.configureMotor).not.toHaveBeenCalled();
-  });
-
-  it('motorTarget update with existing config updates target and re-applies', () => {
-    const joint = makeJointMock();
-    // First set up a velocity motor config
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 1, motorTarget: 5, damping: 50 }],
-    });
-    expect(joint.configureMotorVelocity).toHaveBeenCalledWith(5, 50);
-    joint.configureMotorVelocity.mockClear();
-
-    // Now update just the target
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorTarget: 20 }],
-    });
-    expect(joint.configureMotorVelocity).toHaveBeenCalledWith(20, 50);
-  });
-
-  it('friction update with existing config re-applies motor', () => {
-    const joint = makeJointMock();
-    // Set up a type=0 motor with friction
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 0, friction: 10 }],
-    });
-    expect(joint.configureMotorVelocity).toHaveBeenCalledWith(0, 10);
-    joint.configureMotorVelocity.mockClear();
-
-    // Update friction
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, friction: 30 }],
-    });
-    expect(joint.configureMotorVelocity).toHaveBeenCalledWith(0, 30);
-  });
-
-  it('friction update without existing config is a no-op', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, friction: 10 }],
-    });
-    expect(joint.configureMotorVelocity).not.toHaveBeenCalled();
-    expect(joint.configureMotorPosition).not.toHaveBeenCalled();
-    expect(joint.configureMotor).not.toHaveBeenCalled();
-  });
-
-  it('motorMaxForce calls setMotorMaxForce', () => {
-    const joint = makeJointMock();
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorMaxForce: 999 }],
-    });
-    expect(joint.setMotorMaxForce).toHaveBeenCalledWith(999);
-  });
-
-  it('NONE motor with friction from previous config calls configureMotorVelocity(0, friction)', () => {
-    const joint = makeJointMock();
-    // First set up a motor with friction
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 1, motorTarget: 5, damping: 50, friction: 15 }],
-    });
-    joint.configureMotorVelocity.mockClear();
-
-    // Now switch to type=0 without explicit friction -- should use stored friction
-    applyUpdatesToJoint(joint as any, {
-      axisUpdates: [{ axis: 0, motorType: 0 }],
-    });
-    expect(joint.configureMotorVelocity).toHaveBeenCalledWith(0, 15);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // onAddConstraint
 // ---------------------------------------------------------------------------
@@ -404,7 +265,7 @@ describe('handleConstraintAdded', () => {
       type: 'HINGE',
     } as any);
 
-    expect(state.world.createImpulseJoint).not.toHaveBeenCalled();
+    expect(ManagedJoint).not.toHaveBeenCalled();
   });
 
   it('skips if bodyA not found', () => {
@@ -418,7 +279,7 @@ describe('handleConstraintAdded', () => {
       type: 'HINGE',
     } as any);
 
-    expect(state.world.createImpulseJoint).not.toHaveBeenCalled();
+    expect(ManagedJoint).not.toHaveBeenCalled();
   });
 
   it('skips if bodyB not found', () => {
@@ -432,7 +293,7 @@ describe('handleConstraintAdded', () => {
       type: 'HINGE',
     } as any);
 
-    expect(state.world.createImpulseJoint).not.toHaveBeenCalled();
+    expect(ManagedJoint).not.toHaveBeenCalled();
   });
 
   it('skips if rigid body A not found', () => {
@@ -451,7 +312,7 @@ describe('handleConstraintAdded', () => {
       type: 'HINGE',
     } as any);
 
-    expect(state.world.createImpulseJoint).not.toHaveBeenCalled();
+    expect(ManagedJoint).not.toHaveBeenCalled();
   });
 
   it('skips if rigid body B not found', () => {
@@ -470,7 +331,7 @@ describe('handleConstraintAdded', () => {
       type: 'HINGE',
     } as any);
 
-    expect(state.world.createImpulseJoint).not.toHaveBeenCalled();
+    expect(ManagedJoint).not.toHaveBeenCalled();
   });
 
   it('creates joint and stores in remoteConstraintJoints', () => {
@@ -494,39 +355,8 @@ describe('handleConstraintAdded', () => {
 
     handleConstraintAdded(state, descriptor);
 
-    expect(createJointData).toHaveBeenCalledWith(state.rapier, descriptor);
-    expect(state.world.createImpulseJoint).toHaveBeenCalledWith(
-      { fake: 'jointData' },
-      rbA,
-      rbB,
-      true,
-    );
-    expect(state.remoteConstraintJoints.has('c-id')).toBe(true);
-  });
-
-  it('disables contacts when collision === false', () => {
-    const state = makeState();
-    const bodyA = {} as any;
-    const bodyB = {} as any;
-    const rbA = {} as any;
-    const rbB = {} as any;
-    state.idToBody.set('a', bodyA);
-    state.idToBody.set('b', bodyB);
-    state.bodyToRigidBody.set(bodyA, rbA);
-    state.bodyToRigidBody.set(bodyB, rbB);
-
-    const joint = makeJointMock();
-    state.world.createImpulseJoint.mockReturnValue(joint);
-
-    handleConstraintAdded(state, {
-      id: 'c-id',
-      bodyIdA: 'a',
-      bodyIdB: 'b',
-      type: 'HINGE',
-      collision: false,
-    } as any);
-
-    expect(joint.setContactsEnabled).toHaveBeenCalledWith(false);
+    expect(ManagedJoint).toHaveBeenCalledWith(state.rapier, state.world, descriptor, rbA, rbB);
+    expect(state.remoteConstraintJoints.get('c-id')).toMatchObject({ descriptor, rbA, rbB });
   });
 });
 
@@ -536,12 +366,12 @@ describe('handleConstraintAdded', () => {
 describe('handleConstraintRemoved', () => {
   it('removes remote joint and returns null', () => {
     const state = makeState();
-    const joint = makeJointMock();
+    const joint = { remove: vi.fn() };
     state.remoteConstraintJoints.set('c-id', joint as any);
 
     const result = handleConstraintRemoved(state, 'c-id');
 
-    expect(state.world.removeImpulseJoint).toHaveBeenCalledWith(joint, true);
+    expect(joint.remove).toHaveBeenCalled();
     expect(state.remoteConstraintJoints.has('c-id')).toBe(false);
     expect(result).toBeNull();
   });
@@ -572,24 +402,24 @@ describe('handleConstraintRemoved', () => {
 describe('handleConstraintUpdated', () => {
   it('applies updates to remote joint', () => {
     const state = makeState();
-    const joint = makeJointMock();
+    const joint = { applyUpdates: vi.fn() };
     state.remoteConstraintJoints.set('c-id', joint as any);
 
     handleConstraintUpdated(state, 'c-id', { enabled: false });
 
-    expect(joint.setEnabled).toHaveBeenCalledWith(false);
+    expect(joint.applyUpdates).toHaveBeenCalledWith({ enabled: false });
   });
 
   it('applies updates to local constraint joint', () => {
     const state = makeState();
     const constraint = {} as any;
-    const joint = makeJointMock();
+    const joint = { applyUpdates: vi.fn() };
     state.constraintToNetId.set(constraint, 'c-id');
     state.constraintToJoint.set(constraint, joint as any);
 
     handleConstraintUpdated(state, 'c-id', { collisionsEnabled: true });
 
-    expect(joint.setContactsEnabled).toHaveBeenCalledWith(true);
+    expect(joint.applyUpdates).toHaveBeenCalledWith({ collisionsEnabled: true });
   });
 
   it('no-op when constraint not found', () => {
@@ -598,7 +428,7 @@ describe('handleConstraintUpdated', () => {
     // Should not throw
     handleConstraintUpdated(state, 'nonexistent', { enabled: true });
 
-    expect(state.world.createImpulseJoint).not.toHaveBeenCalled();
+    expect(ManagedJoint).not.toHaveBeenCalled();
   });
 
   it('no-op when local constraint has no joint', () => {

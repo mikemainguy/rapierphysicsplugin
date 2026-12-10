@@ -119,7 +119,8 @@ function buildAxesMask(rapier: typeof RAPIER, limits?: ConstraintDescriptor['lim
 
 /**
  * Create Rapier JointData from a ConstraintDescriptor.
- * Shared between client and server.
+ * @deprecated Ignores perpendicular axes, six-DOF limits and soft limits;
+ * use createJoint or ManagedJoint (joints.ts), which match Babylon's Havok plugin.
  */
 export function createJointData(rapier: typeof RAPIER, desc: ConstraintDescriptor): RAPIER.JointData {
   const a1 = toRapierVec(rapier, desc.pivotA ?? ORIGIN);

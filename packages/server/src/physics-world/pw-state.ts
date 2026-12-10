@@ -56,9 +56,7 @@ export function resetWorld(
   constraints?: ConstraintDescriptor[],
 ): void {
   // Remove all existing constraints first (joints reference bodies)
-  for (const [, joint] of ctx.constraintMap) {
-    ctx.world.removeImpulseJoint(joint, true);
-  }
+  for (const [, joint] of ctx.constraintMap) joint.remove();
   ctx.constraintMap.clear();
 
   // Remove character controllers before bodies

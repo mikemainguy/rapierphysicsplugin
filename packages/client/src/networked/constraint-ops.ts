@@ -1,4 +1,3 @@
-import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
   PhysicsBody,
   PhysicsConstraint,
@@ -7,7 +6,7 @@ import type {
   ConstraintDescriptor,
   ConstraintUpdates,
 } from '@rapierphysicsplugin/shared';
-import { createJointData } from '@rapierphysicsplugin/shared';
+import { ManagedJoint } from '@rapierphysicsplugin/shared';
 import { buildConstraintDescriptor } from '../rapier/constraint-ops.js';
 import type { NetworkedPluginState } from './types.js';
 
@@ -86,12 +85,7 @@ export function handleConstraintAdded(state: NetworkedPluginState, descriptor: C
   const rbB = state.bodyToRigidBody.get(bodyB);
   if (!rbA || !rbB) return;
 
-  const jointData = createJointData(state.rapier, descriptor);
-  const joint = state.world.createImpulseJoint(jointData, rbA, rbB, true);
-  if (descriptor.collision === false) {
-    joint.setContactsEnabled(false);
-  }
-  state.remoteConstraintJoints.set(descriptor.id, joint);
+  state.remoteConstraintJoints.set(descriptor.id, new ManagedJoint(state.rapier, state.world, descriptor, rbA, rbB));
 }
 
 /**
@@ -105,7 +99,7 @@ export function handleConstraintRemoved(
 ): PhysicsConstraint | null {
   const remoteJoint = state.remoteConstraintJoints.get(constraintId);
   if (remoteJoint) {
-    state.world.removeImpulseJoint(remoteJoint, true);
+    remoteJoint.remove();
     state.remoteConstraintJoints.delete(constraintId);
     return null;
   }
@@ -127,79 +121,14 @@ export function handleConstraintUpdated(
 ): void {
   const remoteJoint = state.remoteConstraintJoints.get(constraintId);
   if (remoteJoint) {
-    applyUpdatesToJoint(remoteJoint, updates);
+    remoteJoint.applyUpdates(updates);
     return;
   }
 
   for (const [constraint, netId] of state.constraintToNetId) {
     if (netId === constraintId) {
-      const joint = state.constraintToJoint.get(constraint);
-      if (joint) {
-        applyUpdatesToJoint(joint, updates);
-      }
+      state.constraintToJoint.get(constraint)?.applyUpdates(updates);
       return;
-    }
-  }
-}
-
-/** Tracks per-joint motor config so independent updates can be applied without re-sending motorType. */
-interface MotorConfig { type: number; target: number; stiffness: number; damping: number; friction: number }
-const clientMotorConfigs = new WeakMap<object, MotorConfig>();
-
-function applyMotor(joint: object, config: MotorConfig): void {
-  if (config.type === 1) { // velocity
-    (joint as any).configureMotorVelocity?.(config.target, config.damping);
-  } else if (config.type === 2) { // position
-    (joint as any).configureMotorPosition?.(config.target, config.stiffness, config.damping);
-  } else if (config.friction > 0) {
-    // NONE with friction — velocity motor targeting 0, friction as damping
-    (joint as any).configureMotorVelocity?.(0, config.friction);
-  } else {
-    // NONE, no friction — fully neutralize
-    (joint as any).configureMotor?.(0, 0, 0, 0);
-    (joint as any).setMotorMaxForce?.(0);
-  }
-}
-
-export function applyUpdatesToJoint(joint: RAPIER.ImpulseJoint, updates: ConstraintUpdates): void {
-  if (updates.enabled !== undefined) {
-    (joint as any).setEnabled?.(updates.enabled);
-  }
-  if (updates.collisionsEnabled !== undefined) {
-    joint.setContactsEnabled(updates.collisionsEnabled);
-  }
-  if (updates.axisUpdates) {
-    for (const au of updates.axisUpdates) {
-      if (au.minLimit !== undefined && au.maxLimit !== undefined) {
-        (joint as any).setLimits?.(au.minLimit, au.maxLimit);
-      }
-      if (au.motorType !== undefined) {
-        const config: MotorConfig = {
-          type: au.motorType,
-          target: au.motorTarget ?? 0,
-          stiffness: au.stiffness ?? 1000,
-          damping: au.damping ?? 100,
-          friction: au.friction ?? clientMotorConfigs.get(joint)?.friction ?? 0,
-        };
-        clientMotorConfigs.set(joint, config);
-        applyMotor(joint, config);
-      } else if (au.motorTarget !== undefined) {
-        const config = clientMotorConfigs.get(joint);
-        if (config) {
-          config.target = au.motorTarget;
-          applyMotor(joint, config);
-        }
-      }
-      if (au.friction !== undefined) {
-        const config = clientMotorConfigs.get(joint);
-        if (config) {
-          config.friction = au.friction;
-          applyMotor(joint, config);
-        }
-      }
-      if (au.motorMaxForce !== undefined) {
-        (joint as any).setMotorMaxForce?.(au.motorMaxForce);
-      }
     }
   }
 }

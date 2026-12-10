@@ -26,7 +26,7 @@ import type {
   PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
-import type { MassOverride, BodyFluidSettings } from '@rapierphysicsplugin/shared';
+import type { MassOverride, BodyFluidSettings, ManagedJoint } from '@rapierphysicsplugin/shared';
 import type { FluidSettingsInput } from '../rapier/fluid-ops.js';
 import { RapierPlugin } from '../rapier/plugin.js';
 import { PhysicsSyncClient } from '../sync/sync-client.js';
@@ -61,7 +61,7 @@ export class NetworkedRapierPlugin extends RapierPlugin {
   public textureObjectUrls: Map<string, string> = new Map();
   public constraintToNetId = new Map<PhysicsConstraint, string>();
   public localConstraintIds = new Set<string>();
-  public remoteConstraintJoints = new Map<string, RAPIER.ImpulseJoint>();
+  public remoteConstraintJoints = new Map<string, ManagedJoint>();
   public bodyMassOverride = new Map<PhysicsBody, MassOverride>();
   public collisionCount = 0;
   public config: NetworkedRapierPluginConfig;
