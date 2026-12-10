@@ -644,3 +644,12 @@ export function setActivationControl(
     }
   });
 }
+
+/** The thin-instance index a collider belongs to, or undefined for a body without instances. */
+export function instanceIndexOf(state: RapierPluginState, body: PhysicsBody, collider: RAPIER.Collider): number | undefined {
+  const instances = state.bodyToInstanceRigidBodies.get(body);
+  if (!instances || instances.length === 0) return undefined;
+  const parent = collider.parent();
+  const index = parent ? instances.findIndex((rb) => rb.handle === parent.handle) : -1;
+  return index >= 0 ? index : undefined;
+}

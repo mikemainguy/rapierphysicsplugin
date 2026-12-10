@@ -206,4 +206,40 @@ describe('PhysicsWorld collision events', () => {
       expect(continuedForBox).toHaveLength(0);
     }
   });
+  it('reports contacts in world space, seen from the moving body (Havok convention)', () => {
+    // A slab tilted 30 degrees about z, centred at (3,0,0), and a ball dropped onto it.
+    const s = Math.sin(Math.PI / 12);
+    const c = Math.cos(Math.PI / 12);
+    world.addBody({
+      id: 'slope',
+      shape: { type: 'box', params: { halfExtents: { x: 5, y: 0.5, z: 5 } } },
+      motionType: 'static',
+      position: { x: 3, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: s, w: c },
+    });
+    world.addBody({
+      id: 'ball',
+      shape: { type: 'sphere', params: { radius: 0.5 } },
+      motionType: 'dynamic',
+      position: { x: 3, y: 2, z: 0 },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+    });
+
+    let last = null as ReturnType<PhysicsWorld['step']>[number] | null;
+    for (let i = 0; i < 30; i++) {
+      for (const e of world.step()) if (e.type === 'COLLISION_CONTINUED') last = e;
+    }
+    expect(last).not.toBeNull();
+    expect([last!.bodyIdA, last!.bodyIdB]).toEqual(['ball', 'slope']);
+
+    const up = { x: -0.5, y: Math.sqrt(3) / 2 }; // the slab's top-face normal
+    expect(last!.normal!.x).toBeCloseTo(-up.x, 3);
+    expect(last!.normal!.y).toBeCloseTo(-up.y, 3);
+    const centre = world.getBodyState('ball')!.position;
+    const p = last!.point!;
+    expect(Math.hypot(p.x - centre.x, p.y - centre.y, p.z - centre.z)).toBeCloseTo(0.5, 2); // on the ball
+    expect((p.x - 3) * up.x + p.y * up.y).toBeCloseTo(0.5, 2); // on the slab's top face
+    expect(Math.abs(last!.distance!)).toBeLessThan(0.02);
+    expect(last!.impulse).toBeGreaterThan(0);
+  });
 });

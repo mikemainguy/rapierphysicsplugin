@@ -286,6 +286,9 @@ describe('NetworkedRapierPlugin bodyIdToPhysicsBody sync', () => {
       collisionEvents.push(event);
     });
 
+    // Like Havok, collision events are reported only when a body enabled callbacks.
+    plugin.setCollisionCallbackEnabled(bodyA, true);
+
     // Inject a collision event
     plugin.injectCollisionEvents([{
       bodyIdA: 'body-a',
@@ -327,6 +330,8 @@ describe('NetworkedRapierPlugin bodyIdToPhysicsBody sync', () => {
     plugin.onCollisionObservable.add((event) => {
       collisionEvents.push(event);
     });
+
+    plugin.setCollisionCallbackEnabled(bodyA, true);
 
     // Inject COLLISION_CONTINUED
     plugin.injectCollisionEvents([{

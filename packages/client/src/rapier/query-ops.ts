@@ -28,6 +28,7 @@ import type {
   ConvexHullShapeParams,
 } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
+import { instanceIndexOf } from './body-ops.js';
 
 function createRapierShape(state: RapierPluginState, shape: PhysicsShape): RAPIER.Shape | null {
   const type = state.shapeTypeMap.get(shape);
@@ -231,15 +232,6 @@ function meshTriangleIndex(state: RapierPluginState, collider: RAPIER.Collider, 
   if (featureType !== state.rapier.FeatureType.Face || featureId === undefined) return undefined;
   const triangleCount = (collider.indices()?.length ?? 0) / 3;
   return triangleCount > 0 ? featureId % triangleCount : undefined;
-}
-
-/** Index of the thin instance a collider belongs to, or undefined for ordinary bodies. */
-function instanceIndexOf(state: RapierPluginState, body: PhysicsBody, collider: RAPIER.Collider): number | undefined {
-  const instances = state.bodyToInstanceRigidBodies.get(body);
-  if (!instances || instances.length === 0) return undefined;
-  const parent = collider.parent();
-  const index = parent ? instances.findIndex((rb) => rb.handle === parent.handle) : -1;
-  return index >= 0 ? index : undefined;
 }
 
 export function shapeCast(state: RapierPluginState, query: IPhysicsShapeCastQuery, inputShapeResult: ShapeCastResult, hitShapeResult: ShapeCastResult): void {

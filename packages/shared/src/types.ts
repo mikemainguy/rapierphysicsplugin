@@ -131,6 +131,12 @@ export type CollisionEventType =
   | 'TRIGGER_ENTERED'
   | 'TRIGGER_EXITED';
 
+/**
+ * A collision or trigger event, seen from body A (Havok's convention): `point`
+ * is on A in world space, `normal` points from A toward B, and `distance` is
+ * the signed separation along it (negative when penetrating). A body that can
+ * move is A when the other is static.
+ */
 export interface CollisionEventData {
   bodyIdA: string;
   bodyIdB: string;
@@ -138,6 +144,8 @@ export interface CollisionEventData {
   point: Vec3 | null;
   normal: Vec3 | null;
   impulse: number;
+  /** Signed separation along `normal`. Absent from servers before 1.0.21. */
+  distance?: number;
 }
 
 export interface RoomSnapshot {

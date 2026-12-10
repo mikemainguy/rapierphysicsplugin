@@ -1,320 +1,165 @@
+/**
+ * Collision and trigger events, reported the way Babylon's Havok plugin does:
+ * - Collision events are reported only for pairs where at least one body has
+ *   setCollisionCallbackEnabled(true) (or, for COLLISION_FINISHED alone,
+ *   setCollisionEndedCallbackEnabled(true)). They then reach the global
+ *   observable and the body observables of both bodies.
+ * - Trigger events always reach onTriggerCollisionObservable, and nothing else.
+ * - Each event is seen from `collider`: `point` is on it in world space, `normal`
+ *   points toward `collidedAgainst`, `distance` is the signed separation.
+ * - A body that can move is `collider` when the other is static (the global
+ *   observable sees the pair from that side).
+ */
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, PhysicsEventType } from '@babylonjs/core';
 import type {
   PhysicsBody,
   IPhysicsCollisionEvent,
   IBasePhysicsCollisionEvent,
-  Nullable,
 } from '@babylonjs/core';
-import type { CollisionEventData } from '@rapierphysicsplugin/shared';
+import { contactInfo, orderColliders } from '@rapierphysicsplugin/shared';
+import type { CollisionEventData, ContactInfo } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
+import { instanceIndexOf } from './body-ops.js';
 
-function makePairKey(a: number, b: number): string {
+interface Side {
+  body: PhysicsBody;
+  index: number;
+}
+
+function pairKey(a: number, b: number): string {
   return a < b ? `${a}_${b}` : `${b}_${a}`;
 }
 
-function emitCollisionContinued(
-  state: RapierPluginState,
-  handle1: number,
-  handle2: number,
-): void {
-  const body1 = state.colliderHandleToBody.get(handle1);
-  const body2 = state.colliderHandleToBody.get(handle2);
-  if (!body1 || !body2) return;
+/** Whether a collision event of this type is reported for the pair at all. */
+function isReported(state: RapierPluginState, type: PhysicsEventType, a: PhysicsBody, b: PhysicsBody): boolean {
+  if (state.collisionCallbackEnabled.has(a) || state.collisionCallbackEnabled.has(b)) return true;
+  return type === PhysicsEventType.COLLISION_FINISHED
+    && (state.collisionEndedCallbackEnabled.has(a) || state.collisionEndedCallbackEnabled.has(b));
+}
 
-  const collider1 = state.world.getCollider(handle1);
-  const collider2 = state.world.getCollider(handle2);
-  if (!collider1 || !collider2) return;
-
-  let point: Nullable<Vector3> = null;
-  let normal: Nullable<Vector3> = null;
-  let impulse = 0;
-
-  state.world.contactPair(collider1, collider2, (manifold, flipped) => {
-    const n = manifold.normal();
-    normal = flipped
-      ? new Vector3(-n.x, -n.y, -n.z)
-      : new Vector3(n.x, n.y, n.z);
-
-    if (manifold.numContacts() > 0) {
-      const cp = manifold.localContactPoint1(0);
-      if (cp) {
-        const t = collider1.translation();
-        point = new Vector3(cp.x + t.x, cp.y + t.y, cp.z + t.z);
-      }
-      impulse = manifold.contactImpulse(0);
-    }
-  });
-
-  const eventType = PhysicsEventType.COLLISION_CONTINUED;
-  const fullEvent1: IPhysicsCollisionEvent = {
-    collider: body1,
-    collidedAgainst: body2,
-    colliderIndex: 0,
-    collidedAgainstIndex: 0,
-    type: eventType,
-    point,
-    normal,
-    distance: 0,
-    impulse,
-  };
-  const fullEvent2: IPhysicsCollisionEvent = {
-    collider: body2,
-    collidedAgainst: body1,
-    colliderIndex: 0,
-    collidedAgainstIndex: 0,
-    type: eventType,
-    point,
-    normal: normal ? (normal as Vector3).negate() : null,
-    distance: 0,
-    impulse,
+function dispatch(state: RapierPluginState, type: PhysicsEventType, a: Side, b: Side, contact: ContactInfo | null): void {
+  const baseA: IBasePhysicsCollisionEvent = {
+    collider: a.body, colliderIndex: a.index, collidedAgainst: b.body, collidedAgainstIndex: b.index, type,
   };
 
-  state.onCollisionObservable.notifyObservers(fullEvent1);
+  if (type === PhysicsEventType.TRIGGER_ENTERED || type === PhysicsEventType.TRIGGER_EXITED) {
+    state.onTriggerCollisionObservable.notifyObservers(baseA);
+    return;
+  }
+  if (!isReported(state, type, a.body, b.body)) return;
 
-  if (state.collisionCallbackEnabled.has(body1)) {
-    state.bodyCollisionObservables.get(body1)?.notifyObservers(fullEvent1);
+  const baseB: IBasePhysicsCollisionEvent = {
+    collider: b.body, colliderIndex: b.index, collidedAgainst: a.body, collidedAgainstIndex: a.index, type,
+  };
+
+  if (type === PhysicsEventType.COLLISION_FINISHED) {
+    state.onCollisionEndedObservable.notifyObservers(baseA);
+    state.bodyCollisionEndedObservables.get(a.body)?.notifyObservers(baseA);
+    state.bodyCollisionEndedObservables.get(b.body)?.notifyObservers(baseB);
+    return;
   }
-  if (state.collisionCallbackEnabled.has(body2)) {
-    state.bodyCollisionObservables.get(body2)?.notifyObservers(fullEvent2);
+
+  let eventA: IPhysicsCollisionEvent;
+  let eventB: IPhysicsCollisionEvent;
+  if (contact) {
+    const { point: p, normal: n, distance: d, impulse } = contact;
+    eventA = {
+      ...baseA, impulse, distance: d,
+      point: new Vector3(p.x, p.y, p.z),
+      normal: new Vector3(n.x, n.y, n.z),
+    };
+    eventB = {
+      ...baseB, impulse, distance: d,
+      point: new Vector3(p.x + n.x * d, p.y + n.y * d, p.z + n.z * d),
+      normal: new Vector3(-n.x, -n.y, -n.z),
+    };
+  } else {
+    eventA = { ...baseA, point: null, normal: null, distance: 0, impulse: 0 };
+    eventB = { ...baseB, point: null, normal: null, distance: 0, impulse: 0 };
   }
+
+  state.onCollisionObservable.notifyObservers(eventA);
+  state.bodyCollisionObservables.get(a.body)?.notifyObservers(eventA);
+  state.bodyCollisionObservables.get(b.body)?.notifyObservers(eventB);
+}
+
+function side(state: RapierPluginState, collider: RAPIER.Collider): Side | null {
+  const body = state.colliderHandleToBody.get(collider.handle);
+  if (!body) return null;
+  return { body, index: instanceIndexOf(state, body, collider) ?? 0 };
+}
+
+/** Resolves a pair of collider handles to ordered colliders and sides, or null if either is gone. */
+function resolvePair(state: RapierPluginState, handle1: number, handle2: number) {
+  const c1 = state.world.getCollider(handle1);
+  const c2 = state.world.getCollider(handle2);
+  if (!c1 || !c2) return null;
+  const [colliderA, colliderB] = orderColliders(c1, c2);
+  const a = side(state, colliderA);
+  const b = side(state, colliderB);
+  if (!a || !b) return null;
+  return { colliderA, colliderB, a, b };
+}
+
+function emitContact(state: RapierPluginState, type: PhysicsEventType, pair: NonNullable<ReturnType<typeof resolvePair>>): void {
+  // Measuring the contact is the costly part, so skip it for pairs nobody listens to.
+  if (!isReported(state, type, pair.a.body, pair.b.body)) return;
+  dispatch(state, type, pair.a, pair.b, contactInfo(state.world, pair.colliderA, pair.colliderB));
 }
 
 export function processCollisionEvents(
   state: RapierPluginState,
   eventQueue: RAPIER.EventQueue,
 ): void {
-  // Track which pairs fired a Rapier event this frame (so we skip them for CONTINUED)
+  // Pairs with a Rapier event this step; the rest of the active pairs get COLLISION_CONTINUED.
   const eventedPairs = new Set<string>();
 
   eventQueue.drainCollisionEvents((handle1: number, handle2: number, started: boolean) => {
-    const pairKey = makePairKey(handle1, handle2);
-    eventedPairs.add(pairKey);
+    const key = pairKey(handle1, handle2);
+    eventedPairs.add(key);
 
-    const body1 = state.colliderHandleToBody.get(handle1);
-    const body2 = state.colliderHandleToBody.get(handle2);
-    if (!body1 || !body2) return;
+    const pair = resolvePair(state, handle1, handle2);
+    if (!pair) {
+      state.activeCollisionPairs.delete(key);
+      return;
+    }
 
-    const collider1 = state.world.getCollider(handle1);
-    const collider2 = state.world.getCollider(handle2);
-    if (!collider1 || !collider2) return;
-
-    const isSensor = collider1.isSensor() || collider2.isSensor();
-
-    if (isSensor) {
-      const eventType = started ? PhysicsEventType.TRIGGER_ENTERED : PhysicsEventType.TRIGGER_EXITED;
-      const baseEvent1: IBasePhysicsCollisionEvent = {
-        collider: body1,
-        collidedAgainst: body2,
-        colliderIndex: 0,
-        collidedAgainstIndex: 0,
-        type: eventType,
-      };
-      const baseEvent2: IBasePhysicsCollisionEvent = {
-        collider: body2,
-        collidedAgainst: body1,
-        colliderIndex: 0,
-        collidedAgainstIndex: 0,
-        type: eventType,
-      };
-
-      state.onTriggerCollisionObservable.notifyObservers(baseEvent1);
-
-      if (state.collisionCallbackEnabled.has(body1)) {
-        const triggerEvent: IPhysicsCollisionEvent = { ...baseEvent1, point: null, normal: null, distance: 0, impulse: 0 };
-        state.bodyCollisionObservables.get(body1)?.notifyObservers(triggerEvent);
-      }
-      if (state.collisionCallbackEnabled.has(body2)) {
-        const triggerEvent: IPhysicsCollisionEvent = { ...baseEvent2, point: null, normal: null, distance: 0, impulse: 0 };
-        state.bodyCollisionObservables.get(body2)?.notifyObservers(triggerEvent);
-      }
+    if (pair.colliderA.isSensor() || pair.colliderB.isSensor()) {
+      const type = started ? PhysicsEventType.TRIGGER_ENTERED : PhysicsEventType.TRIGGER_EXITED;
+      dispatch(state, type, pair.a, pair.b, null);
     } else if (started) {
-      // Track active collision pair
-      state.activeCollisionPairs.add(pairKey);
-
-      let point: Nullable<Vector3> = null;
-      let normal: Nullable<Vector3> = null;
-      let impulse = 0;
-
-      state.world.contactPair(collider1, collider2, (manifold, flipped) => {
-        const n = manifold.normal();
-        normal = flipped
-          ? new Vector3(-n.x, -n.y, -n.z)
-          : new Vector3(n.x, n.y, n.z);
-
-        if (manifold.numContacts() > 0) {
-          const cp = manifold.localContactPoint1(0);
-          if (cp) {
-            const t = collider1.translation();
-            point = new Vector3(cp.x + t.x, cp.y + t.y, cp.z + t.z);
-          }
-          impulse = manifold.contactImpulse(0);
-        }
-      });
-
-      const eventType = PhysicsEventType.COLLISION_STARTED;
-      const fullEvent1: IPhysicsCollisionEvent = {
-        collider: body1,
-        collidedAgainst: body2,
-        colliderIndex: 0,
-        collidedAgainstIndex: 0,
-        type: eventType,
-        point,
-        normal,
-        distance: 0,
-        impulse,
-      };
-      const fullEvent2: IPhysicsCollisionEvent = {
-        collider: body2,
-        collidedAgainst: body1,
-        colliderIndex: 0,
-        collidedAgainstIndex: 0,
-        type: eventType,
-        point,
-        normal: normal ? (normal as Vector3).negate() : null,
-        distance: 0,
-        impulse,
-      };
-
-      state.onCollisionObservable.notifyObservers(fullEvent1);
-
-      if (state.collisionCallbackEnabled.has(body1)) {
-        state.bodyCollisionObservables.get(body1)?.notifyObservers(fullEvent1);
-      }
-      if (state.collisionCallbackEnabled.has(body2)) {
-        state.bodyCollisionObservables.get(body2)?.notifyObservers(fullEvent2);
-      }
+      state.activeCollisionPairs.add(key);
+      emitContact(state, PhysicsEventType.COLLISION_STARTED, pair);
     } else {
-      // Remove from active pairs
-      state.activeCollisionPairs.delete(pairKey);
-
-      const eventType = PhysicsEventType.COLLISION_FINISHED;
-      const baseEvent1: IBasePhysicsCollisionEvent = {
-        collider: body1,
-        collidedAgainst: body2,
-        colliderIndex: 0,
-        collidedAgainstIndex: 0,
-        type: eventType,
-      };
-      const baseEvent2: IBasePhysicsCollisionEvent = {
-        collider: body2,
-        collidedAgainst: body1,
-        colliderIndex: 0,
-        collidedAgainstIndex: 0,
-        type: eventType,
-      };
-
-      state.onCollisionEndedObservable.notifyObservers(baseEvent1);
-
-      if (state.collisionEndedCallbackEnabled.has(body1)) {
-        state.bodyCollisionEndedObservables.get(body1)?.notifyObservers(baseEvent1);
-      }
-      if (state.collisionEndedCallbackEnabled.has(body2)) {
-        state.bodyCollisionEndedObservables.get(body2)?.notifyObservers(baseEvent2);
-      }
+      state.activeCollisionPairs.delete(key);
+      dispatch(state, PhysicsEventType.COLLISION_FINISHED, pair.a, pair.b, null);
     }
   });
 
-  // Emit COLLISION_CONTINUED for active pairs that had no Rapier event this frame
-  for (const pairKey of state.activeCollisionPairs) {
-    if (eventedPairs.has(pairKey)) continue;
-    const [h1Str, h2Str] = pairKey.split('_');
-    emitCollisionContinued(state, Number(h1Str), Number(h2Str));
+  for (const key of state.activeCollisionPairs) {
+    if (eventedPairs.has(key)) continue;
+    const [h1, h2] = key.split('_');
+    const pair = resolvePair(state, Number(h1), Number(h2));
+    if (!pair) {
+      state.activeCollisionPairs.delete(key);
+      continue;
+    }
+    emitContact(state, PhysicsEventType.COLLISION_CONTINUED, pair);
   }
 }
 
+/** Dispatches events computed by the server (networked mode), with the same rules as local events. */
 export function injectCollisionEvents(state: RapierPluginState, events: CollisionEventData[]): void {
   for (const event of events) {
     const bodyA = state.bodyIdToPhysicsBody.get(event.bodyIdA);
     const bodyB = state.bodyIdToPhysicsBody.get(event.bodyIdB);
     if (!bodyA || !bodyB) continue;
 
-    const point = event.point ? new Vector3(event.point.x, event.point.y, event.point.z) : null;
-    const normal = event.normal ? new Vector3(event.normal.x, event.normal.y, event.normal.z) : null;
-
-    const eventType = PhysicsEventType[event.type as keyof typeof PhysicsEventType];
-
-    const baseEventA: IBasePhysicsCollisionEvent = {
-      collider: bodyA,
-      collidedAgainst: bodyB,
-      colliderIndex: 0,
-      collidedAgainstIndex: 0,
-      type: eventType,
-    };
-
-    const baseEventB: IBasePhysicsCollisionEvent = {
-      collider: bodyB,
-      collidedAgainst: bodyA,
-      colliderIndex: 0,
-      collidedAgainstIndex: 0,
-      type: eventType,
-    };
-
-    switch (event.type) {
-      case 'COLLISION_STARTED':
-      case 'COLLISION_CONTINUED': {
-        const fullEventA: IPhysicsCollisionEvent = {
-          ...baseEventA,
-          point,
-          normal,
-          distance: 0,
-          impulse: event.impulse,
-        };
-        const fullEventB: IPhysicsCollisionEvent = {
-          ...baseEventB,
-          point,
-          normal: normal ? normal.negate() : null,
-          distance: 0,
-          impulse: event.impulse,
-        };
-
-        state.onCollisionObservable.notifyObservers(fullEventA);
-
-        if (state.collisionCallbackEnabled.has(bodyA)) {
-          state.bodyCollisionObservables.get(bodyA)?.notifyObservers(fullEventA);
-        }
-        if (state.collisionCallbackEnabled.has(bodyB)) {
-          state.bodyCollisionObservables.get(bodyB)?.notifyObservers(fullEventB);
-        }
-        break;
-      }
-      case 'COLLISION_FINISHED': {
-        state.onCollisionEndedObservable.notifyObservers(baseEventA);
-
-        if (state.collisionEndedCallbackEnabled.has(bodyA)) {
-          state.bodyCollisionEndedObservables.get(bodyA)?.notifyObservers(baseEventA);
-        }
-        if (state.collisionEndedCallbackEnabled.has(bodyB)) {
-          state.bodyCollisionEndedObservables.get(bodyB)?.notifyObservers(baseEventB);
-        }
-        break;
-      }
-      case 'TRIGGER_ENTERED':
-      case 'TRIGGER_EXITED': {
-        state.onTriggerCollisionObservable.notifyObservers(baseEventA);
-
-        if (state.collisionCallbackEnabled.has(bodyA)) {
-          const triggerEventA: IPhysicsCollisionEvent = {
-            ...baseEventA,
-            point: null,
-            normal: null,
-            distance: 0,
-            impulse: 0,
-          };
-          state.bodyCollisionObservables.get(bodyA)?.notifyObservers(triggerEventA);
-        }
-        if (state.collisionCallbackEnabled.has(bodyB)) {
-          const triggerEventB: IPhysicsCollisionEvent = {
-            ...baseEventB,
-            point: null,
-            normal: null,
-            distance: 0,
-            impulse: 0,
-          };
-          state.bodyCollisionObservables.get(bodyB)?.notifyObservers(triggerEventB);
-        }
-        break;
-      }
-    }
+    const type = PhysicsEventType[event.type as keyof typeof PhysicsEventType];
+    const contact: ContactInfo | null = event.point && event.normal
+      ? { point: event.point, normal: event.normal, distance: event.distance ?? 0, impulse: event.impulse }
+      : null;
+    dispatch(state, type, { body: bodyA, index: 0 }, { body: bodyB, index: 0 }, contact);
   }
 }

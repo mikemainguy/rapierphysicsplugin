@@ -1,38 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { CollisionEventData, Vec3 } from '@rapierphysicsplugin/shared';
+import { contactInfo, orderColliders } from '@rapierphysicsplugin/shared';
+import type { CollisionEventData } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
-
-interface ContactInfo {
-  point: Vec3 | null;
-  normal: Vec3 | null;
-  impulse: number;
-}
-
-function extractContactInfo(
-  world: RAPIER.World,
-  collider1: RAPIER.Collider,
-  collider2: RAPIER.Collider,
-): ContactInfo {
-  let point: Vec3 | null = null;
-  let normal: Vec3 | null = null;
-  let impulse = 0;
-
-  world.contactPair(collider1, collider2, (manifold, flipped) => {
-    const cp = manifold.localContactPoint1(0);
-    if (cp) {
-      point = { x: cp.x, y: cp.y, z: cp.z };
-    }
-    const n = manifold.localNormal1();
-    if (n) {
-      normal = flipped
-        ? { x: -n.x, y: -n.y, z: -n.z }
-        : { x: n.x, y: n.y, z: n.z };
-    }
-    impulse = manifold.contactImpulse(0) ?? 0;
-  });
-
-  return { point, normal, impulse };
-}
 
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
   ctx.world.step(ctx.eventQueue);
@@ -45,38 +14,31 @@ export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
   const eventedPairs = new Set<string>();
 
   ctx.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
-    const bodyIdA = ctx.colliderHandleToBodyId.get(handle1);
-    const bodyIdB = ctx.colliderHandleToBodyId.get(handle2);
-    if (!bodyIdA || !bodyIdB) return;
-
-    const collider1 = ctx.world.getCollider(handle1);
-    const collider2 = ctx.world.getCollider(handle2);
-    if (!collider1 || !collider2) return;
-
-    const isSensor = collider1.isSensor() || collider2.isSensor();
     const pairKey = handle1 < handle2 ? `${handle1}_${handle2}` : `${handle2}_${handle1}`;
     eventedPairs.add(pairKey);
 
-    let type: CollisionEventData['type'];
-    if (isSensor) {
-      type = started ? 'TRIGGER_ENTERED' : 'TRIGGER_EXITED';
-    } else if (started) {
-      type = 'COLLISION_STARTED';
-      ctx.activeCollisionPairs.add(pairKey);
-    } else {
-      type = 'COLLISION_FINISHED';
+    const c1 = ctx.world.getCollider(handle1);
+    const c2 = ctx.world.getCollider(handle2);
+    if (!c1 || !c2) {
       ctx.activeCollisionPairs.delete(pairKey);
+      return;
     }
+    const [colliderA, colliderB] = orderColliders(c1, c2);
+    const bodyIdA = ctx.colliderHandleToBodyId.get(colliderA.handle);
+    const bodyIdB = ctx.colliderHandleToBodyId.get(colliderB.handle);
+    if (!bodyIdA || !bodyIdB) return;
 
-    let point: Vec3 | null = null;
-    let normal: Vec3 | null = null;
-    let impulse = 0;
-
-    if (started && !isSensor) {
-      ({ point, normal, impulse } = extractContactInfo(ctx.world, collider1, collider2));
+    const isSensor = colliderA.isSensor() || colliderB.isSensor();
+    if (isSensor) {
+      const type = started ? 'TRIGGER_ENTERED' : 'TRIGGER_EXITED';
+      events.push({ bodyIdA, bodyIdB, type, point: null, normal: null, impulse: 0 });
+    } else if (started) {
+      ctx.activeCollisionPairs.add(pairKey);
+      events.push(collisionEvent('COLLISION_STARTED', ctx, colliderA, colliderB, bodyIdA, bodyIdB));
+    } else {
+      ctx.activeCollisionPairs.delete(pairKey);
+      events.push({ bodyIdA, bodyIdB, type: 'COLLISION_FINISHED', point: null, normal: null, impulse: 0 });
     }
-
-    events.push({ bodyIdA, bodyIdB, type, point, normal, impulse });
   });
 
   // Emit COLLISION_CONTINUED for active pairs with no Rapier event this frame
@@ -84,25 +46,20 @@ export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
     if (eventedPairs.has(pairKey)) continue;
 
     const [h1Str, h2Str] = pairKey.split('_');
-    const handle1 = Number(h1Str);
-    const handle2 = Number(h2Str);
-
-    const bodyIdA = ctx.colliderHandleToBodyId.get(handle1);
-    const bodyIdB = ctx.colliderHandleToBodyId.get(handle2);
+    const c1 = ctx.world.getCollider(Number(h1Str));
+    const c2 = ctx.world.getCollider(Number(h2Str));
+    if (!c1 || !c2) {
+      ctx.activeCollisionPairs.delete(pairKey);
+      continue;
+    }
+    const [colliderA, colliderB] = orderColliders(c1, c2);
+    const bodyIdA = ctx.colliderHandleToBodyId.get(colliderA.handle);
+    const bodyIdB = ctx.colliderHandleToBodyId.get(colliderB.handle);
     if (!bodyIdA || !bodyIdB) {
       ctx.activeCollisionPairs.delete(pairKey);
       continue;
     }
-
-    const collider1 = ctx.world.getCollider(handle1);
-    const collider2 = ctx.world.getCollider(handle2);
-    if (!collider1 || !collider2) {
-      ctx.activeCollisionPairs.delete(pairKey);
-      continue;
-    }
-
-    const { point, normal, impulse } = extractContactInfo(ctx.world, collider1, collider2);
-    events.push({ bodyIdA, bodyIdB, type: 'COLLISION_CONTINUED', point, normal, impulse });
+    events.push(collisionEvent('COLLISION_CONTINUED', ctx, colliderA, colliderB, bodyIdA, bodyIdB));
   }
 
   if (events.length > 0 && ctx.logger.isLevelEnabled('trace')) {
@@ -129,4 +86,24 @@ export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
   }
 
   return events;
+}
+
+function collisionEvent(
+  type: 'COLLISION_STARTED' | 'COLLISION_CONTINUED',
+  ctx: PhysicsWorldContext,
+  colliderA: RAPIER.Collider,
+  colliderB: RAPIER.Collider,
+  bodyIdA: string,
+  bodyIdB: string,
+): CollisionEventData {
+  const c = contactInfo(ctx.world, colliderA, colliderB);
+  return {
+    bodyIdA,
+    bodyIdB,
+    type,
+    point: c?.point ?? null,
+    normal: c?.normal ?? null,
+    impulse: c?.impulse ?? 0,
+    distance: c?.distance ?? 0,
+  };
 }

@@ -107,4 +107,25 @@ describe('Rapier contract', () => {
     expect(col.translationWrtParent()).toMatchObject({ x: 2, y: 0, z: 0 });
     world.free();
   });
+  it('contactPair gives contact points in each collider\'s own frame, flipped when the pair is reversed (collision events)', () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const ground = world.createCollider(RAPIER.ColliderDesc.cuboid(5, 0.5, 5).setTranslation(0, -2, 0));
+    const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, -0.8, 0));
+    const ball = world.createCollider(RAPIER.ColliderDesc.ball(0.5), rb);
+    for (let i = 0; i < 60; i++) world.step();
+
+    const seen: boolean[] = [];
+    for (const [a, b] of [[ball, ground], [ground, ball]]) {
+      world.contactPair(a, b, (m, flipped) => {
+        seen.push(flipped);
+        expect(m.numContacts()).toBeGreaterThan(0);
+        // The manifold's first collider is the ground (created first) either way.
+        expect(m.localNormal1().y).toBeCloseTo(1, 4);
+        expect(m.localContactPoint1(0)!.y).toBeCloseTo(0.5, 2); // top of the ground, ground frame
+        expect(m.localContactPoint2(0)!.y).toBeCloseTo(-0.5, 2); // bottom of the ball, ball frame
+      });
+    }
+    expect(seen).toEqual([true, false]);
+    world.free();
+  });
 });
