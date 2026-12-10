@@ -35,6 +35,8 @@ function makeCtx(overrides?: Partial<PhysicsWorldContext>): PhysicsWorldContext 
   return {
     rapier: {} as any,
     defaultDensity: 1000,
+    massRatioWarning: false,
+    massRatioWarned: false,
     world: {
       createImpulseJoint: vi.fn(() => makeMockJoint()),
       removeImpulseJoint: vi.fn(),

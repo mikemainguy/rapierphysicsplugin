@@ -43,7 +43,7 @@ import type {
   MassOverride,
   MassProps,
 } from '@rapierphysicsplugin/shared';
-import { DEFAULT_DENSITY } from '@rapierphysicsplugin/shared';
+import { DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING } from '@rapierphysicsplugin/shared';
 import type { AxisConfig, ShapeRawData } from './types.js';
 
 import { processCollisionEvents, injectCollisionEvents } from './collision-ops.js';
@@ -63,6 +63,12 @@ export interface RapierPluginOptions {
    * In networked mode, use the same value as the server's `defaultDensity`.
    */
   defaultDensity?: number;
+  /**
+   * When two dynamic bodies whose masses differ by at least this ratio first
+   * touch, log one console warning: extreme ratios (e.g. steel resting on
+   * feathers) can make the solver jitter. Default 1000; false turns it off.
+   */
+  massRatioWarning?: number | false;
 }
 
 export class RapierPlugin implements IPhysicsEnginePluginV2 {
@@ -74,6 +80,8 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
 
   public rapier: typeof RAPIER;
   public defaultDensity: number;
+  public massRatioWarning: number | false;
+  public massRatioWarned = false;
   public colliderDensity = new Map<number, number>();
   public userMassProps = new WeakMap<RAPIER.RigidBody, MassOverride>();
   public massCache = new WeakMap<RAPIER.RigidBody, { shape: MassProps; effective: MassProps }>();
@@ -115,6 +123,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   constructor(rapier: typeof RAPIER, gravity?: Vector3, options: RapierPluginOptions = {}) {
     this.rapier = rapier;
     this.defaultDensity = options.defaultDensity ?? DEFAULT_DENSITY;
+    this.massRatioWarning = options.massRatioWarning ?? DEFAULT_MASS_RATIO_WARNING;
     const g = gravity ?? new Vector3(0, -9.81, 0);
     this.world = new rapier.World(new rapier.Vector3(g.x, g.y, g.z));
     this.eventQueue = new rapier.EventQueue(false);

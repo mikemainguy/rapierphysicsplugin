@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PhysicsWorld } from '../physics-world/index.js';
+import { silentLogger } from '../logger.js';
 import type { BodyDescriptor, ShapeDescriptor } from '@rapierphysicsplugin/shared';
 
 let world: PhysicsWorld;
@@ -77,5 +78,42 @@ describe('server mass', () => {
     // A 2 m cube: I = m(2² + 2²)/12 = 2m/3 per axis. Impulse at the centre of mass: no spin.
     add('a', { mass: 3, centerOfMass: { x: 0, y: 0, z: 0 } }, { type: 'box', params: { halfExtents: { x: 1, y: 1, z: 1 } } });
     expect(angularResponse('a')).toBeCloseTo(0.5 / (3 * 2 / 3), 3);
+  });
+});
+
+describe('server densities', () => {
+  const box = (h: number, density?: number): ShapeDescriptor => ({ type: 'box', params: { halfExtents: { x: h, y: h, z: h } }, density });
+
+  it('weights a container\'s parts by their own densities (as the client sends them)', () => {
+    world = new PhysicsWorld(RAPIER, { x: 0, y: 0, z: 0 });
+    // 1 m cubes at x = -1 (density 1000) and x = +1 (density 3000): centre of mass at x = 0.5.
+    add('c', { mass: 4 }, {
+      type: 'container',
+      params: { children: [{ shape: box(0.5, 1000), translation: { x: -1, y: 0, z: 0 } }, { shape: box(0.5, 3000), translation: { x: 1, y: 0, z: 0 } }] },
+    });
+    // An impulse through x = 0.5 (the centre of mass) causes no spin.
+    world.applyInput({ type: 'applyImpulse', bodyId: 'c', data: { impulse: { x: 0, y: 1, z: 0 }, point: { x: 0.5, y: 0, z: 0 } } });
+    world.step();
+    expect(Math.abs(world.getBodyState('c')!.angVel.z)).toBeLessThan(1e-6);
+    expect(world.getBodyState('c')!.linVel.y).toBeCloseTo(0.25, 4);
+  });
+
+  it('a shape\'s density sets the mass when the descriptor has none', () => {
+    world = new PhysicsWorld(RAPIER, { x: 0, y: 0, z: 0 });
+    add('a', {}, box(0.5, 7850));
+    expect(linearResponse('a')).toBeCloseTo(1 / 7850, 8);
+  });
+
+  it('logs one warning when dynamic bodies over 1000:1 touch', () => {
+    const warnings: unknown[][] = [];
+    const logger = { ...silentLogger, warn: (...args: unknown[]) => { warnings.push(args); } };
+    world = new PhysicsWorld(RAPIER, { x: 0, y: -9.81, z: 0 }, logger as never);
+    world.addBody({ id: 'ground', shape: box(10), motionType: 'static', position: { x: 0, y: -10, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } });
+    add('pillow', { position: { x: 0, y: 0.5, z: 0 } }, box(0.5, 2.5));
+    add('anvil', { position: { x: 0, y: 1.6, z: 0 } }, box(0.5, 7850));
+    for (let i = 0; i < 60; i++) world.step();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0][0]).toMatchObject({ bodyIdA: expect.any(String), ratio: expect.any(Number) });
+    expect(String(warnings[0][1])).toMatch(/3140:1/);
   });
 });

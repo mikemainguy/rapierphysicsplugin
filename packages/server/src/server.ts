@@ -28,6 +28,11 @@ export interface PhysicsServerOptions {
    * Use the same value as the clients' `defaultDensity`.
    */
   defaultDensity?: number;
+  /**
+   * Log one warning per room when two dynamic bodies whose masses differ by at
+   * least this ratio first touch. Default 1000; false turns it off.
+   */
+  massRatioWarning?: number | false;
 }
 
 let clientIdCounter = 0;
@@ -46,7 +51,7 @@ export class PhysicsServer {
   constructor(rapier: typeof RAPIER, options: PhysicsServerOptions = {}) {
     this.rapier = rapier;
     this.logger = options.logger ?? defaultLogger;
-    this.roomManager = new RoomManager(rapier, this.logger, { defaultDensity: options.defaultDensity });
+    this.roomManager = new RoomManager(rapier, this.logger, { defaultDensity: options.defaultDensity, massRatioWarning: options.massRatioWarning });
   }
 
   /**

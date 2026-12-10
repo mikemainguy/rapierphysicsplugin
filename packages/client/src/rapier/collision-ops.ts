@@ -17,7 +17,7 @@ import type {
   IPhysicsCollisionEvent,
   IBasePhysicsCollisionEvent,
 } from '@babylonjs/core';
-import { contactInfo, orderColliders } from '@rapierphysicsplugin/shared';
+import { contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText } from '@rapierphysicsplugin/shared';
 import type { CollisionEventData, ContactInfo } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
 import { instanceIndexOf } from './body-ops.js';
@@ -108,6 +108,16 @@ function emitContact(state: RapierPluginState, type: PhysicsEventType, pair: Non
   dispatch(state, type, pair.a, pair.b, contactInfo(state.world, pair.colliderA, pair.colliderB));
 }
 
+function checkMassRatio(state: RapierPluginState, pair: NonNullable<ReturnType<typeof resolvePair>>): void {
+  const limit = state.massRatioWarning;
+  if (limit === false || state.massRatioWarned) return;
+  const r = excessiveMassRatio(pair.colliderA, pair.colliderB, limit);
+  if (!r) return;
+  state.massRatioWarned = true;
+  const name = (s: Side) => s.body.transformNode?.name ?? 'body';
+  console.warn(`[rapierphysicsplugin] ${massRatioWarningText(name(pair.a), name(pair.b), r, limit)}`);
+}
+
 export function processCollisionEvents(
   state: RapierPluginState,
   eventQueue: RAPIER.EventQueue,
@@ -130,6 +140,7 @@ export function processCollisionEvents(
       dispatch(state, type, pair.a, pair.b, null);
     } else if (started) {
       state.activeCollisionPairs.add(key);
+      checkMassRatio(state, pair);
       emitContact(state, PhysicsEventType.COLLISION_STARTED, pair);
     } else {
       state.activeCollisionPairs.delete(key);

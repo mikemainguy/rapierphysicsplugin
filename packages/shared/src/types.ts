@@ -81,6 +81,12 @@ export interface ShapeDescriptor {
   type: ShapeType;
   params: BoxShapeParams | SphereShapeParams | CapsuleShapeParams | MeshShapeParams
     | CylinderShapeParams | ConvexHullShapeParams | HeightfieldShapeParams | ContainerShapeParams;
+  /**
+   * Density in kg/m³. For a container's part, it weights that part within the
+   * body (centre of mass, inertia); a part without one uses the container's,
+   * then the server's default. Absent from clients before 1.0.21.
+   */
+  density?: number;
 }
 
 export interface CharacterControllerConfig {

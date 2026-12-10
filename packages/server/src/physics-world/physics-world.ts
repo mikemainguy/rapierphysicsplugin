@@ -16,7 +16,7 @@ import type {
   PointProximityRequest,
   PointProximityResponse,
 } from '@rapierphysicsplugin/shared';
-import { FIXED_TIMESTEP, DEFAULT_DENSITY } from '@rapierphysicsplugin/shared';
+import { FIXED_TIMESTEP, DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 import {
   addBody as addBodyFn,
@@ -52,6 +52,12 @@ export interface PhysicsWorldOptions {
    * Defaults to 1000, as in Babylon's Havok plugin. Must match the clients'.
    */
   defaultDensity?: number;
+  /**
+   * Log one warning when two dynamic bodies whose masses differ by at least
+   * this ratio first touch; extreme ratios can make the solver jitter.
+   * Default 1000; false turns it off.
+   */
+  massRatioWarning?: number | false;
 }
 
 export class PhysicsWorld {
@@ -70,6 +76,8 @@ export class PhysicsWorld {
       rapier,
       world,
       defaultDensity: options.defaultDensity ?? DEFAULT_DENSITY,
+      massRatioWarning: options.massRatioWarning ?? DEFAULT_MASS_RATIO_WARNING,
+      massRatioWarned: false,
       bodyMap: new Map(),
       colliderMap: new Map(),
       colliderHandleToBodyId: new Map(),

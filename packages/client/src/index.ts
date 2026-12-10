@@ -17,3 +17,5 @@ export type {
   CharacterShapeOptions,
   ICharacterControllerCollisionEvent,
 } from './rapier/character-controller.js';
+export { Density, defineDensity, densityOf, listDensities } from '@rapierphysicsplugin/shared';
+export type { DensityName } from '@rapierphysicsplugin/shared';

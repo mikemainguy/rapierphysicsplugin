@@ -475,7 +475,7 @@ describe('networked wire descriptors collide where local colliders do', () => {
     const child = box(new Vector3(1, 1, 1), new Vector3(1, 0, 0));
     c.addChild(child, new Vector3(0, 2, 0), Quaternion.FromEulerAngles(0, Math.PI / 2, 0));
     staticBody(c);
-    const state = { compoundChildren: plugin.compoundChildren, shapeParamsCache: new Map([[child, { type: PhysicsShapeType.BOX, options: { extents: new Vector3(1, 1, 1), center: new Vector3(1, 0, 0) } }]]) };
+    const state = { compoundChildren: plugin.compoundChildren, shapeDensityMap: plugin.shapeDensityMap, shapeParamsCache: new Map([[child, { type: PhysicsShapeType.BOX, options: { extents: new Vector3(1, 1, 1), center: new Vector3(1, 0, 0) } }]]) };
     const wire = shapeInfoToDescriptor({ type: PhysicsShapeType.CONTAINER, options: {} }, state as never, c)!;
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     buildLikeServer(world, wire);

@@ -1,7 +1,16 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { contactInfo, orderColliders } from '@rapierphysicsplugin/shared';
+import { contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText } from '@rapierphysicsplugin/shared';
 import type { CollisionEventData } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
+
+function checkMassRatio(ctx: PhysicsWorldContext, a: RAPIER.Collider, b: RAPIER.Collider, idA: string, idB: string): void {
+  const limit = ctx.massRatioWarning;
+  if (limit === false || ctx.massRatioWarned) return;
+  const r = excessiveMassRatio(a, b, limit);
+  if (!r) return;
+  ctx.massRatioWarned = true;
+  ctx.logger.warn({ bodyIdA: idA, bodyIdB: idB, massA: r.mass1, massB: r.mass2, ratio: r.ratio }, massRatioWarningText(idA, idB, r, limit));
+}
 
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
   ctx.world.step(ctx.eventQueue);
@@ -34,6 +43,7 @@ export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
       events.push({ bodyIdA, bodyIdB, type, point: null, normal: null, impulse: 0 });
     } else if (started) {
       ctx.activeCollisionPairs.add(pairKey);
+      checkMassRatio(ctx, colliderA, colliderB, bodyIdA, bodyIdB);
       events.push(collisionEvent('COLLISION_STARTED', ctx, colliderA, colliderB, bodyIdA, bodyIdB));
     } else {
       ctx.activeCollisionPairs.delete(pairKey);

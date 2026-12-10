@@ -14,6 +14,12 @@ export interface RapierPhysicsConfig {
    * mode, use the same value as the server's `defaultDensity`.
    */
   defaultDensity?: number;
+  /**
+   * Local mode: warn once when dynamic bodies whose masses differ by at least
+   * this ratio touch (default 1000; false: never). In networked mode the
+   * server warns instead (PhysicsServerOptions.massRatioWarning).
+   */
+  massRatioWarning?: number | false;
   networked?: {
     serverUrl: string;
     roomId: string;
@@ -46,7 +52,7 @@ export async function createPhysicsPlugin(
     return { plugin: result.plugin, snapshot: result.snapshot };
   }
 
-  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity });
+  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity, massRatioWarning: config?.massRatioWarning });
   scene.enablePhysics(gravity, plugin);
   return { plugin };
 }

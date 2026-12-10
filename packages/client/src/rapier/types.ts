@@ -42,6 +42,9 @@ export interface RapierPluginState {
   world: RAPIER.World;
   /** Density for shapes with none set, in kg/m³. */
   defaultDensity: number;
+  /** Warn once when dynamic bodies this many times heavier than each other touch; false: never. */
+  massRatioWarning: number | false;
+  massRatioWarned: boolean;
   /** The density each collider should have when its mass comes from its shape. */
   colliderDensity: Map<number, number>;
   /** Mass properties the user set, per rigid body (Havok keeps them per body instance). */

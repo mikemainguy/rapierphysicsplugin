@@ -15,6 +15,9 @@ export interface PhysicsWorldContext {
   world: RAPIER.World;
   /** Density for shapes, in kg/m³ (Babylon Havok's default is 1000). */
   defaultDensity: number;
+  /** Warn once when dynamic bodies this many times heavier than each other touch; false: never. */
+  massRatioWarning: number | false;
+  massRatioWarned: boolean;
   bodyMap: Map<string, RAPIER.RigidBody>;
   colliderMap: Map<string, RAPIER.Collider[]>;
   colliderHandleToBodyId: Map<number, string>;

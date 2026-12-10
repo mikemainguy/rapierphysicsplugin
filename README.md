@@ -94,6 +94,31 @@ const server = new PhysicsServer(RAPIER, { logger: pino({ level: 'info' }) });
 
 Or use the built-in console logger: `createConsoleLogger('debug')`. Levels: `info` for connections and rooms, `debug` for per-body events, `trace` for per-tick and per-collision diagnostics (skipped entirely when disabled). The demo server and the `@rapierphysicsplugin/server` entry point read `LOG_LEVEL` (default `info`).
 
+## Mass and materials
+
+A body's mass is its shape's volume × density, unless you give it a mass (for example `new PhysicsAggregate(mesh, type, { mass: 2 })`, which replaces the computed mass, as with Havok). The default density is 1000 kg/m³, the same as Babylon's Havok plugin, so a 1 m box without a mass weighs 1000 kg.
+
+Named densities for common materials are in kg/m³ and assume a scene in metres:
+
+```ts
+import { Density, defineDensity, densityOf } from '@rapierphysicsplugin/client';
+
+const head = new PhysicsShapeBox(center, rotation, new Vector3(0.2, 0.2, 0.2), scene);
+head.density = Density.STEEL;            // 0.008 m³ × 7850 = 62.8 kg
+handle.density = Density.OAK;
+
+defineDensity('balsa', 160);             // add your own (or override a built-in)
+shape.density = densityOf('balsa');      // look any name up, case-insensitive
+```
+
+Built in: `AIR`, `FEATHERS`, `FOAM`, `BALSA`, `CORK`, `PINE`, `OAK`, `ICE`, `WATER`, `PLASTIC`, `RUBBER`, `CONCRETE`, `GLASS`, `ALUMINIUM`, `STONE`, `STEEL`, `IRON`, `COPPER`, `LEAD`, `GOLD`.
+
+Density sets mass only. There is no air drag or buoyancy, so a feather falls as fast as steel. Density matters when bodies collide, push each other or are joined, and it weights the parts of a container shape (a steel head on an oak handle balances towards the head).
+
+Options:
+- `defaultDensity`, for shapes without one: on `createPhysicsPlugin`, `RapierPlugin`, the networked plugin config and `PhysicsServer`. Use the same value on clients and server; `1` gives the behaviour before 1.0.21.
+- `massRatioWarning` (default `1000`, or `false`): logs one warning when two moving bodies whose masses differ by more than this touch. Very uneven masses, such as steel resting on feathers, can make the solver jitter.
+
 ## Tests
 
 ```bash

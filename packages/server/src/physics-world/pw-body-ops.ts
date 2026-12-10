@@ -45,6 +45,7 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   };
 
   const colliders: import('@dimforge/rapier3d-compat').Collider[] = [];
+  const densities: number[] = [];
 
   if (shape.type === 'container') {
     const cp = shape.params as ContainerShapeParams;
@@ -61,6 +62,7 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
       const col = world.createCollider(childDesc, rigidBody);
       ctx.colliderHandleToBodyId.set(col.handle, id);
       colliders.push(col);
+      densities.push(child.shape.density ?? shape.density ?? ctx.defaultDensity);
     }
   } else {
     const colliderDesc = createColliderDesc(rapier, shape);
@@ -69,14 +71,15 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
       const col = world.createCollider(colliderDesc, rigidBody);
       ctx.colliderHandleToBodyId.set(col.handle, id);
       colliders.push(col);
+      densities.push(shape.density ?? ctx.defaultDensity);
     }
   }
 
-  // Mass from the shapes at the default density, with any mass, centre of mass
+  // Mass from the shapes and their densities, with any mass, centre of mass
   // or inertia in the descriptor replacing the computed value (as Havok does).
   applyMassProperties(
     rigidBody,
-    colliders.map((collider) => ({ collider, density: ctx.defaultDensity })),
+    colliders.map((collider, i) => ({ collider, density: densities[i] })),
     motionType === 'dynamic'
       ? { mass: descriptor.mass, centerOfMass: descriptor.centerOfMass, inertia: descriptor.inertia, inertiaOrientation: descriptor.inertiaOrientation }
       : undefined,

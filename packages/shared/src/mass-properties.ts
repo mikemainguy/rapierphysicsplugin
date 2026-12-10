@@ -92,3 +92,34 @@ export function applyMassProperties(
   rb.recomputeMassPropertiesFromColliders();
   return { shape, effective };
 }
+
+/** Mass ratio between touching bodies above which the solver tends to jitter. */
+export const DEFAULT_MASS_RATIO_WARNING = 1000;
+
+/**
+ * The masses of two colliders' bodies and their ratio (heavier / lighter), if
+ * both bodies are dynamic and the ratio is at least `limit`; otherwise null.
+ * Static and kinematic bodies are skipped: they behave as infinitely heavy.
+ */
+export function excessiveMassRatio(
+  c1: RAPIER.Collider,
+  c2: RAPIER.Collider,
+  limit: number,
+): { mass1: number; mass2: number; ratio: number } | null {
+  const b1 = c1.parent();
+  const b2 = c2.parent();
+  if (!b1?.isDynamic() || !b2?.isDynamic() || b1.handle === b2.handle) return null;
+  const mass1 = b1.mass();
+  const mass2 = b2.mass();
+  if (mass1 <= 0 || mass2 <= 0) return null;
+  const ratio = Math.max(mass1, mass2) / Math.min(mass1, mass2);
+  return ratio >= limit ? { mass1, mass2, ratio } : null;
+}
+
+/** The text of the one-time warning about an extreme mass ratio. */
+export function massRatioWarningText(name1: string, name2: string, r: { mass1: number; mass2: number; ratio: number }, limit: number): string {
+  const kg = (m: number) => (m >= 1 ? m.toFixed(1) : m.toPrecision(3));
+  return `Bodies "${name1}" (${kg(r.mass1)} kg) and "${name2}" (${kg(r.mass2)} kg) touched with a mass ratio of ${Math.round(r.ratio)}:1. `
+    + `Above about ${limit}:1 the solver can jitter (stacks shake, light bodies get pushed into heavy ones). `
+    + 'Shown once; set massRatioWarning to false to turn it off.';
+}

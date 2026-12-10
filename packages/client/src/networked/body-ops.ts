@@ -217,6 +217,10 @@ export function buildDescriptor(
  * or sphere centre, box rotation, capsule/cylinder axis) are sent as a
  * one-child container carrying that offset, which the server already supports.
  */
+function withDensity(descriptor: ShapeDescriptor, density: number | undefined): ShapeDescriptor {
+  return density === undefined ? descriptor : { ...descriptor, density };
+}
+
 export function shapeInfoToDescriptor(
   shapeInfo: CachedShapeInfo,
   state?: NetworkedPluginState,
@@ -233,7 +237,9 @@ export function shapeInfoToDescriptor(
       const resolved = resolveShape(childInfo.type, childInfo.options);
       if (!resolved) continue;
       const pose = composePose(entry.translation, entry.rotation, resolved.translation, resolved.rotation);
-      wireChildren.push({ shape: resolved.descriptor, translation: pose.translation, rotation: pose.rotation });
+      // Each part's own density, else the container's, as in local mode.
+      const density = state.shapeDensityMap.get(entry.child) ?? state.shapeDensityMap.get(parentShape);
+      wireChildren.push({ shape: withDensity(resolved.descriptor, density), translation: pose.translation, rotation: pose.rotation });
     }
     if (wireChildren.length === 0) return null;
     return { type: 'container', params: { children: wireChildren } };
@@ -241,9 +247,10 @@ export function shapeInfoToDescriptor(
 
   const resolved = resolveShape(type, options);
   if (!resolved) return null;
-  if (!resolved.translation && !resolved.rotation) return resolved.descriptor;
+  const density = parentShape ? state?.shapeDensityMap.get(parentShape) : undefined;
+  if (!resolved.translation && !resolved.rotation) return withDensity(resolved.descriptor, density);
   return {
     type: 'container',
-    params: { children: [{ shape: resolved.descriptor, translation: resolved.translation, rotation: resolved.rotation }] },
+    params: { children: [{ shape: withDensity(resolved.descriptor, density), translation: resolved.translation, rotation: resolved.rotation }] },
   };
 }

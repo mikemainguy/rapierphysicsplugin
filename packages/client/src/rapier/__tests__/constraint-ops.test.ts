@@ -82,6 +82,8 @@ function makeConstraint(type: number) {
 function makeState(): RapierPluginState {
   return {
     defaultDensity: 1000,
+    massRatioWarning: false,
+    massRatioWarned: false,
     colliderDensity: new Map(),
     userMassProps: new WeakMap(),
     massCache: new WeakMap(),
