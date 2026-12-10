@@ -103,17 +103,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@dimforge/rapier3d-compat@npm:^0.19.0":
-  version: 0.19.3
-  resolution: "@dimforge/rapier3d-compat@npm:0.19.3"
-  checksum: 10c0/e056552cbfe07d7036485241b803ee3cb094e178021e27b0e33b2a9c9b1afa9c13e8d6d6825f21e37b75f60fa1ee80640becb5e75040b0245ec2c453b305c679
+"@dimforge/rapier3d-compat@npm:^0.20.0":
+  version: 0.20.0
+  resolution: "@dimforge/rapier3d-compat@npm:0.20.0"
+  checksum: 10c0/df335d8b0fa3eb4895b91176c1cc56590aaebeae533c471108f9f73b834d138bd9ee3b1580f9a4827f8906fa57511cac66bbbee91024223fb725ae1bc0dcf0c5
   languageName: node
   linkType: hard
 
-"@dimforge/rapier3d-simd-compat@npm:^0.19.0":
-  version: 0.19.3
-  resolution: "@dimforge/rapier3d-simd-compat@npm:0.19.3"
-  checksum: 10c0/baaadc9563d41c9afb97277eca56c8bf8b3f98393ed84cb12ad045afd4c76b82e28f438b0e628cdc3a552928b400c503803fd2bade4c3321ee7514817a4fdb8d
+"@dimforge/rapier3d-simd-compat@npm:^0.20.0":
+  version: 0.20.0
+  resolution: "@dimforge/rapier3d-simd-compat@npm:0.20.0"
+  checksum: 10c0/e1352b7b2180c5c044443e3464e99fe21fb1720b3619e62bb6b33aa473cf0746e414f25a388b05c43389027545035f37a36f056928ae7c834c2ac3f303dd4fac
   languageName: node
   linkType: hard
 
@@ -907,7 +907,7 @@ __metadata:
   resolution: "@rapierphysicsplugin/client@workspace:packages/client"
   dependencies:
     "@babylonjs/core": "npm:^8.0.0"
-    "@dimforge/rapier3d-compat": "npm:^0.19.0"
+    "@dimforge/rapier3d-compat": "npm:^0.20.0"
     "@rapierphysicsplugin/shared": "npm:1.0.19"
     typescript: "npm:^5.4.0"
   peerDependencies:
@@ -922,8 +922,8 @@ __metadata:
     "@babylonjs/core": "npm:^8.0.0"
     "@babylonjs/havok": "npm:^1.3.0"
     "@babylonjs/inspector": "npm:^8.54.1"
-    "@dimforge/rapier3d-compat": "npm:^0.19.0"
-    "@dimforge/rapier3d-simd-compat": "npm:^0.19.0"
+    "@dimforge/rapier3d-compat": "npm:^0.20.0"
+    "@dimforge/rapier3d-simd-compat": "npm:^0.20.0"
     "@rapierphysicsplugin/client": "npm:1.0.19"
     "@rapierphysicsplugin/server": "npm:1.0.19"
     "@rapierphysicsplugin/shared": "npm:1.0.19"
@@ -939,8 +939,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/server@workspace:packages/server"
   dependencies:
-    "@dimforge/rapier3d-compat": "npm:^0.19.0"
-    "@dimforge/rapier3d-simd-compat": "npm:^0.19.0"
+    "@dimforge/rapier3d-compat": "npm:^0.20.0"
+    "@dimforge/rapier3d-simd-compat": "npm:^0.20.0"
     "@rapierphysicsplugin/shared": "npm:1.0.19"
     "@types/ws": "npm:^8.5.10"
     pino: "npm:^10.4.0"
@@ -957,8 +957,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/shared@workspace:packages/shared"
   dependencies:
-    "@dimforge/rapier3d-compat": "npm:^0.19.0"
-    "@dimforge/rapier3d-simd-compat": "npm:^0.19.0"
+    "@dimforge/rapier3d-compat": "npm:^0.20.0"
+    "@dimforge/rapier3d-simd-compat": "npm:^0.20.0"
     msgpackr: "npm:^1.11.8"
     typescript: "npm:^5.4.0"
   dependenciesMeta:
