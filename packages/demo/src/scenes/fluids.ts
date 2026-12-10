@@ -11,6 +11,8 @@ import {
 import type { Scene, Mesh, PhysicsShape } from '@babylonjs/core';
 import { Density, Restitution, Friction } from '@rapierphysicsplugin/client';
 import type { RapierPlugin } from '@rapierphysicsplugin/client';
+import { RAPIER_MODES } from './types.js';
+import type { DemoScene } from './types.js';
 
 /** Tank position: beside the main ground (which spans -10..10). */
 const TANK = new Vector3(16, 0, 0);
@@ -167,3 +169,28 @@ export function createFluidScene(scene: Scene, plugin: RapierPlugin): FluidScene
     },
   };
 }
+
+/** Wind (air) and current (water) stay on or off across rebuilds. */
+let flowOn = false;
+
+export const fluidsScene: DemoScene = {
+  id: 'air-and-water',
+  modes: RAPIER_MODES,
+  toggle: { label: 'Air & water', color: '#1976d2', title: 'A tank of water, a helium balloon and a feathers-vs-steel drop, in air' },
+  // Local Reset builds it again so the drop test reruns; a server reset already removed its bodies.
+  onLocalReset: 'rebuild',
+  onServerReset: 'off',
+  create({ scene, rapier }) {
+    const fluids = createFluidScene(scene, rapier!);
+    fluids.setFlow(flowOn);
+    return {
+      controls: [{
+        label: () => `Wind: ${flowOn ? 'ON' : 'OFF'}`,
+        color: '#1976d2',
+        title: 'Wind in the air and a current in the tank',
+        onClick: () => { flowOn = !flowOn; fluids.setFlow(flowOn); },
+      }],
+      dispose: () => fluids.dispose(),
+    };
+  },
+};

@@ -191,6 +191,8 @@ Runs all tests via [Vitest](https://vitest.dev/) across all packages (shared ser
 - **Clock sync** — rolling RTT/offset estimation for accurate interpolation timing
 - **Debug overlay** — FPS, tick, RTT, clock offset, body counts, interpolation stats, bandwidth
 
+Each demo scene is its own file in `packages/demo/src/scenes/`, listed in `scenes/index.ts`. A scene says which engine modes it runs in, whether it is always on or has an on/off button, any buttons of its own, and what Reset does to it; `scene-manager.ts` does the rest. Spawning, clicking, Shape Cast and Spin All are in `src/tools/`.
+
 ## Architecture
 
 ```
