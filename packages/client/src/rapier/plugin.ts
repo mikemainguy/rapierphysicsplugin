@@ -40,7 +40,10 @@ import type {
   ShapeCastResponse,
   ShapeProximityResponse,
   PointProximityResponse,
+  MassOverride,
+  MassProps,
 } from '@rapierphysicsplugin/shared';
+import { DEFAULT_DENSITY } from '@rapierphysicsplugin/shared';
 import type { AxisConfig, ShapeRawData } from './types.js';
 
 import { processCollisionEvents, injectCollisionEvents } from './collision-ops.js';
@@ -49,6 +52,18 @@ import * as shapeOps from './shape-ops.js';
 import * as constraintOps from './constraint-ops.js';
 import * as geometryOps from './geometry-ops.js';
 import * as queryOps from './query-ops.js';
+import * as massOps from './mass-ops.js';
+
+export interface RapierPluginOptions {
+  /**
+   * Density of shapes with none set, in kg/m³. Defaults to 1000, as in
+   * Babylon's Havok plugin (a 1 m box weighs 1000 kg). Set 1 for Rapier's own
+   * default and the behaviour before 1.0.21. Only affects bodies without an
+   * explicit mass, and how mass is shared between the parts of a container.
+   * In networked mode, use the same value as the server's `defaultDensity`.
+   */
+  defaultDensity?: number;
+}
 
 export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public world: RAPIER.World;
@@ -58,6 +73,10 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public onTriggerCollisionObservable = new Observable<IBasePhysicsCollisionEvent>();
 
   public rapier: typeof RAPIER;
+  public defaultDensity: number;
+  public colliderDensity = new Map<number, number>();
+  public userMassProps = new WeakMap<RAPIER.RigidBody, MassOverride>();
+  public massCache = new WeakMap<RAPIER.RigidBody, { shape: MassProps; effective: MassProps }>();
   public bodyToRigidBody = new Map<PhysicsBody, RAPIER.RigidBody>();
   public bodyToColliders = new Map<PhysicsBody, RAPIER.Collider[]>();
   public shapeToColliderDesc = new Map<PhysicsShape, RAPIER.ColliderDesc>();
@@ -93,8 +112,9 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public bodyToInstanceRigidBodies = new Map<PhysicsBody, RAPIER.RigidBody[]>();
   public bodyToInstanceColliders = new Map<PhysicsBody, RAPIER.Collider[][]>();
 
-  constructor(rapier: typeof RAPIER, gravity?: Vector3) {
+  constructor(rapier: typeof RAPIER, gravity?: Vector3, options: RapierPluginOptions = {}) {
     this.rapier = rapier;
+    this.defaultDensity = options.defaultDensity ?? DEFAULT_DENSITY;
     const g = gravity ?? new Vector3(0, -9.81, 0);
     this.world = new rapier.World(new rapier.Vector3(g.x, g.y, g.z));
     this.eventQueue = new rapier.EventQueue(false);
@@ -214,9 +234,9 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
 
   // --- Mass properties ---
 
-  computeMassProperties(body: PhysicsBody, instanceIndex?: number): PhysicsMassProperties { return bodyOps.computeMassProperties(this, body, instanceIndex); }
-  setMassProperties(body: PhysicsBody, massProps: PhysicsMassProperties, instanceIndex?: number): void { bodyOps.setMassProperties(this, body, massProps, instanceIndex); }
-  getMassProperties(body: PhysicsBody, instanceIndex?: number): PhysicsMassProperties { return bodyOps.getMassProperties(this, body, instanceIndex); }
+  computeMassProperties(body: PhysicsBody, instanceIndex?: number): PhysicsMassProperties { return massOps.computeMassProperties(this, body, instanceIndex); }
+  setMassProperties(body: PhysicsBody, massProps: PhysicsMassProperties, instanceIndex?: number): void { massOps.setMassProperties(this, body, massProps, instanceIndex); }
+  getMassProperties(body: PhysicsBody, instanceIndex?: number): PhysicsMassProperties { return massOps.getMassProperties(this, body, instanceIndex); }
 
   // --- Damping ---
 

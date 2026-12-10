@@ -26,6 +26,7 @@ import type {
   PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
+import type { MassOverride } from '@rapierphysicsplugin/shared';
 import { RapierPlugin } from '../rapier/plugin.js';
 import { PhysicsSyncClient } from '../sync/sync-client.js';
 import type { NetworkedRapierPluginConfig, PendingBodyInfo, CachedShapeInfo } from './types.js';
@@ -60,14 +61,14 @@ export class NetworkedRapierPlugin extends RapierPlugin {
   public constraintToNetId = new Map<PhysicsConstraint, string>();
   public localConstraintIds = new Set<string>();
   public remoteConstraintJoints = new Map<string, RAPIER.ImpulseJoint>();
-  public bodyMassOverride = new Map<PhysicsBody, number>();
+  public bodyMassOverride = new Map<PhysicsBody, MassOverride>();
   public collisionCount = 0;
   public config: NetworkedRapierPluginConfig;
   public simulationResetCallbacks: Array<() => void> = [];
   public stateUpdateCallbacks: Array<(state: RoomSnapshot) => void> = [];
 
   constructor(rapier: typeof RAPIER, gravity: Vector3, config: NetworkedRapierPluginConfig) {
-    super(rapier, gravity);
+    super(rapier, gravity, { defaultDensity: config.defaultDensity });
     this.config = config;
     this.syncClient = new PhysicsSyncClient({
       renderDelayMs: config.renderDelayMs,

@@ -6,11 +6,11 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 import { createColliderDesc } from './pw-shape-utils.js';
-import { DEFAULT_CC_SNAP_DISTANCE } from '@rapierphysicsplugin/shared';
+import { DEFAULT_CC_SNAP_DISTANCE, applyMassProperties } from '@rapierphysicsplugin/shared';
 
 export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): string {
   const { rapier, world } = ctx;
-  const { id, shape, motionType, position, rotation, mass, centerOfMass, restitution, friction, isTrigger } = descriptor;
+  const { id, shape, motionType, position, rotation, restitution, friction, isTrigger } = descriptor;
 
   if (ctx.bodyMap.has(id)) {
     throw new Error(`Body with id "${id}" already exists`);
@@ -38,17 +38,6 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   }
 
   const applyColliderProps = (desc: import('@dimforge/rapier3d-compat').ColliderDesc): void => {
-    if (centerOfMass !== undefined && motionType === 'dynamic') {
-      const m = mass ?? 1.0;
-      desc.setMassProperties(
-        m,
-        { x: centerOfMass.x, y: centerOfMass.y, z: centerOfMass.z },
-        { x: m / 6, y: m / 6, z: m / 6 },
-        { x: 0, y: 0, z: 0, w: 1 },
-      );
-    } else if (mass !== undefined && motionType === 'dynamic') {
-      desc.setMass(mass);
-    }
     if (restitution !== undefined) desc.setRestitution(restitution);
     if (friction !== undefined) desc.setFriction(friction);
     if (isTrigger) desc.setSensor(true);
@@ -82,6 +71,16 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
       colliders.push(col);
     }
   }
+
+  // Mass from the shapes at the default density, with any mass, centre of mass
+  // or inertia in the descriptor replacing the computed value (as Havok does).
+  applyMassProperties(
+    rigidBody,
+    colliders.map((collider) => ({ collider, density: ctx.defaultDensity })),
+    motionType === 'dynamic'
+      ? { mass: descriptor.mass, centerOfMass: descriptor.centerOfMass, inertia: descriptor.inertia, inertiaOrientation: descriptor.inertiaOrientation }
+      : undefined,
+  );
 
   ctx.bodyMap.set(id, rigidBody);
   ctx.colliderMap.set(id, colliders);

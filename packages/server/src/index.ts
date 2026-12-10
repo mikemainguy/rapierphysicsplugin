@@ -7,6 +7,7 @@ export type { PhysicsServerOptions } from './server.js';
 export { createConsoleLogger, defaultLogger, silentLogger } from './logger.js';
 export type { Logger, LogFn, LogLevel } from './logger.js';
 export { PhysicsWorld } from './physics-world/index.js';
+export type { PhysicsWorldOptions } from './physics-world/index.js';
 export { Room } from './room.js';
 export { RoomManager } from './room-manager.js';
 export { ClientConnection } from './client-connection.js';

@@ -81,6 +81,10 @@ function makeConstraint(type: number) {
 
 function makeState(): RapierPluginState {
   return {
+    defaultDensity: 1000,
+    colliderDensity: new Map(),
+    userMassProps: new WeakMap(),
+    massCache: new WeakMap(),
     world: {
       createImpulseJoint: vi.fn(),
       removeImpulseJoint: vi.fn(),

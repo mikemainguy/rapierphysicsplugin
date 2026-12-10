@@ -50,6 +50,7 @@ function makeMockRigidBody(overrides: Record<string, any> = {}) {
     setAngularDamping: vi.fn(),
     angularDamping: vi.fn(() => 0),
     setAdditionalMassProperties: vi.fn(),
+    recomputeMassPropertiesFromColliders: vi.fn(),
     applyImpulseAtPoint: vi.fn(),
     applyTorqueImpulse: vi.fn(),
     addForceAtPoint: vi.fn(),
@@ -121,6 +122,10 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
       Vector3: MockVector3,
       Quaternion: MockQuaternion,
     } as any,
+    defaultDensity: 1000,
+    colliderDensity: new Map(),
+    userMassProps: new WeakMap(),
+    massCache: new WeakMap(),
     world: {
       createRigidBody: vi.fn(() => makeMockRigidBody()),
       removeRigidBody: vi.fn(),

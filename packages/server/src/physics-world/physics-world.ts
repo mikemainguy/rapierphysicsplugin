@@ -16,7 +16,7 @@ import type {
   PointProximityRequest,
   PointProximityResponse,
 } from '@rapierphysicsplugin/shared';
-import { FIXED_TIMESTEP } from '@rapierphysicsplugin/shared';
+import { FIXED_TIMESTEP, DEFAULT_DENSITY } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 import {
   addBody as addBodyFn,
@@ -46,16 +46,30 @@ import {
 } from './pw-state.js';
 import { shapeCast as shapeCastFn, shapeProximity as shapeProximityFn, pointProximity as pointProximityFn } from './pw-queries.js';
 
+export interface PhysicsWorldOptions {
+  /**
+   * Density of shapes, in kg/m³, used for bodies whose descriptor has no mass.
+   * Defaults to 1000, as in Babylon's Havok plugin. Must match the clients'.
+   */
+  defaultDensity?: number;
+}
+
 export class PhysicsWorld {
   private ctx: PhysicsWorldContext;
 
-  constructor(rapier: typeof RAPIER, gravity: Vec3 = { x: 0, y: -9.81, z: 0 }, logger: Logger = defaultLogger) {
+  constructor(
+    rapier: typeof RAPIER,
+    gravity: Vec3 = { x: 0, y: -9.81, z: 0 },
+    logger: Logger = defaultLogger,
+    options: PhysicsWorldOptions = {},
+  ) {
     const world = new rapier.World({ x: gravity.x, y: gravity.y, z: gravity.z });
     world.timestep = FIXED_TIMESTEP;
 
     this.ctx = {
       rapier,
       world,
+      defaultDensity: options.defaultDensity ?? DEFAULT_DENSITY,
       bodyMap: new Map(),
       colliderMap: new Map(),
       colliderHandleToBodyId: new Map(),

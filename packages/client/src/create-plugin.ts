@@ -8,6 +8,12 @@ import { NetworkedRapierPlugin } from './networked/plugin.js';
 export interface RapierPhysicsConfig {
   gravity?: Vector3;
   backend?: ComputeBackend;
+  /**
+   * Density of shapes with none set, in kg/m³. Defaults to 1000, as in
+   * Babylon's Havok plugin; set 1 for the behaviour before 1.0.21. In networked
+   * mode, use the same value as the server's `defaultDensity`.
+   */
+  defaultDensity?: number;
   networked?: {
     serverUrl: string;
     roomId: string;
@@ -33,13 +39,14 @@ export async function createPhysicsPlugin(
         roomId: config.networked.roomId,
         renderDelayMs: config.networked.renderDelayMs,
         clockSyncIntervalMs: config.networked.clockSyncIntervalMs,
+        defaultDensity: config.defaultDensity,
       },
       scene,
     );
     return { plugin: result.plugin, snapshot: result.snapshot };
   }
 
-  const plugin = new RapierPlugin(RAPIER, gravity);
+  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity });
   scene.enablePhysics(gravity, plugin);
   return { plugin };
 }

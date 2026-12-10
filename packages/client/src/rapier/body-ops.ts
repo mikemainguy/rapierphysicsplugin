@@ -7,6 +7,7 @@ import type {
   Mesh,
 } from '@babylonjs/core';
 import type { RapierPluginState } from './types.js';
+import { applyMassProperties } from '@rapierphysicsplugin/shared';
 
 function createBodyDesc(state: RapierPluginState, motionType: PhysicsMotionType): RAPIER.RigidBodyDesc {
   switch (motionType) {
@@ -145,6 +146,7 @@ export function updateBodyInstances(
       const cols = instanceColliders[i] ?? [];
       for (const col of cols) {
         state.colliderHandleToBody.delete(col.handle);
+        state.colliderDensity.delete(col.handle);
       }
       state.world.removeRigidBody(instances[i]);
     }
@@ -176,6 +178,9 @@ export function updateBodyInstances(
         rb.enableCcd(true);
       }
       instances.push(rb);
+      // Like Havok, a new instance takes the user's mass properties from instance 0.
+      const userMass = state.userMassProps.get(instances[0]);
+      if (userMass) state.userMassProps.set(rb, userMass);
 
       // Clone colliders from template
       const newCols: RAPIER.Collider[] = [];
@@ -187,6 +192,12 @@ export function updateBodyInstances(
         }
       }
       instanceColliders.push(newCols);
+      const result = applyMassProperties(
+        rb,
+        newCols.map((collider) => ({ collider, density: state.colliderDensity.get(collider.handle) ?? state.defaultDensity })),
+        state.userMassProps.get(rb),
+      );
+      state.massCache.set(rb, result);
     }
   }
 
@@ -258,11 +269,13 @@ export function cloneCollider(state: RapierPluginState, template: RAPIER.Collide
   if (r) desc.setRotation(r);
   desc.setFriction(template.friction());
   desc.setRestitution(template.restitution());
-  desc.setDensity(template.density());
   desc.setSensor(template.isSensor());
   desc.setCollisionGroups(template.collisionGroups());
   desc.setActiveEvents(template.activeEvents());
-  return state.world.createCollider(desc, rb);
+  const collider = state.world.createCollider(desc, rb);
+  // The template's own density may be 0 while a mass override is in effect.
+  state.colliderDensity.set(collider.handle, state.colliderDensity.get(template.handle) ?? state.defaultDensity);
+  return collider;
 }
 
 export function disposeBody(state: RapierPluginState, body: PhysicsBody): void {
@@ -273,6 +286,7 @@ export function disposeBody(state: RapierPluginState, body: PhysicsBody): void {
     for (const cols of instanceColliders) {
       for (const col of cols) {
         state.colliderHandleToBody.delete(col.handle);
+        state.colliderDensity.delete(col.handle);
       }
     }
     for (const rb of instances) {
@@ -293,6 +307,7 @@ export function disposeBody(state: RapierPluginState, body: PhysicsBody): void {
     const colliders = state.bodyToColliders.get(body) ?? [];
     for (const col of colliders) {
       state.colliderHandleToBody.delete(col.handle);
+      state.colliderDensity.delete(col.handle);
     }
 
     state.bodyToRigidBody.delete(body);
@@ -448,51 +463,6 @@ export function getMotionType(state: RapierPluginState, body: PhysicsBody, insta
   if (rb.isDynamic()) return PhysicsMotionType.DYNAMIC;
   if (rb.isKinematic()) return PhysicsMotionType.ANIMATED;
   return PhysicsMotionType.STATIC;
-}
-
-export function computeMassProperties(state: RapierPluginState, body: PhysicsBody, instanceIndex?: number): PhysicsMassProperties {
-  const rb = getInstanceRigidBody(state, body, instanceIndex);
-  if (!rb) return { mass: 1, centerOfMass: Vector3.Zero(), inertia: Vector3.One(), inertiaOrientation: Quaternion.Identity() };
-  const com = rb.localCom();
-  const inertia = rb.principalInertia();
-  const inertiaFrame = rb.principalInertiaLocalFrame();
-  return {
-    mass: rb.mass(),
-    centerOfMass: new Vector3(com.x, com.y, com.z),
-    inertia: new Vector3(inertia.x, inertia.y, inertia.z),
-    inertiaOrientation: new Quaternion(inertiaFrame.x, inertiaFrame.y, inertiaFrame.z, inertiaFrame.w),
-  };
-}
-
-export function setMassProperties(state: RapierPluginState, body: PhysicsBody, massProps: PhysicsMassProperties, instanceIndex?: number): void {
-  const mass = massProps.mass ?? 0;
-  const com = massProps.centerOfMass ?? Vector3.Zero();
-  const inertia = massProps.inertia ?? Vector3.Zero();
-  const inertiaOrientation = massProps.inertiaOrientation ?? Quaternion.Identity();
-
-  forEachRigidBody(state, body, instanceIndex, (rb) => {
-    rb.setAdditionalMassProperties(
-      mass,
-      new state.rapier.Vector3(com.x, com.y, com.z),
-      new state.rapier.Vector3(inertia.x, inertia.y, inertia.z),
-      new state.rapier.Quaternion(inertiaOrientation.x, inertiaOrientation.y, inertiaOrientation.z, inertiaOrientation.w),
-      true
-    );
-  });
-}
-
-export function getMassProperties(state: RapierPluginState, body: PhysicsBody, instanceIndex?: number): PhysicsMassProperties {
-  const rb = getInstanceRigidBody(state, body, instanceIndex);
-  if (!rb) return { mass: 1, centerOfMass: Vector3.Zero(), inertia: Vector3.One(), inertiaOrientation: Quaternion.Identity() };
-  const com = rb.localCom();
-  const inertia = rb.principalInertia();
-  const inertiaFrame = rb.principalInertiaLocalFrame();
-  return {
-    mass: rb.mass(),
-    centerOfMass: new Vector3(com.x, com.y, com.z),
-    inertia: new Vector3(inertia.x, inertia.y, inertia.z),
-    inertiaOrientation: new Quaternion(inertiaFrame.x, inertiaFrame.y, inertiaFrame.z, inertiaFrame.w),
-  };
 }
 
 export function setLinearDamping(state: RapierPluginState, body: PhysicsBody, damping: number, instanceIndex?: number): void {

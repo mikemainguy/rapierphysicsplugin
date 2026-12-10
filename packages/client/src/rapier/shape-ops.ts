@@ -12,6 +12,7 @@ import type { RapierPluginState } from './types.js';
 import type { ShapeDescriptor, Vec3, Quat } from '@rapierphysicsplugin/shared';
 import type { ShapeRawData } from './types.js';
 import { cloneCollider } from './body-ops.js';
+import { refreshMass } from './mass-ops.js';
 import { resolveShape, colliderDescFromDescriptor, composePose, rotateVec } from './shape-resolve.js';
 import { geometryFromShape } from './geometry-ops.js';
 
@@ -65,6 +66,7 @@ export function setShape(state: RapierPluginState, body: PhysicsBody, shape: Nul
   const existing = state.bodyToColliders.get(body) ?? [];
   for (const col of existing) {
     state.colliderHandleToBody.delete(col.handle);
+    state.colliderDensity.delete(col.handle);
     state.world.removeCollider(col, false);
   }
 
@@ -108,6 +110,7 @@ export function setShape(state: RapierPluginState, body: PhysicsBody, shape: Nul
     }
     state.bodyToInstanceColliders.set(body, instanceColliders);
   }
+  refreshMass(state, body);
 }
 
 export function disposeShape(state: RapierPluginState, shape: PhysicsShape): void {
@@ -137,13 +140,17 @@ export function getMaterial(state: RapierPluginState, shape: PhysicsShape): Phys
 
 export function setDensity(state: RapierPluginState, shape: PhysicsShape, density: number): void {
   state.shapeDensityMap.set(shape, density);
+  const bodies = new Set<PhysicsBody>();
   for (const collider of getCollidersForShape(state, shape)) {
-    collider.setDensity(density);
+    state.colliderDensity.set(collider.handle, density);
+    const body = state.colliderHandleToBody.get(collider.handle);
+    if (body) bodies.add(body);
   }
+  for (const body of bodies) refreshMass(state, body);
 }
 
 export function getDensity(state: RapierPluginState, shape: PhysicsShape): number {
-  return state.shapeDensityMap.get(shape) ?? 1.0;
+  return state.shapeDensityMap.get(shape) ?? state.defaultDensity;
 }
 
 export function setTrigger(state: RapierPluginState, shape: PhysicsShape, isTrigger: boolean): void {
@@ -181,7 +188,8 @@ export function addChild(state: RapierPluginState, shape: PhysicsShape, newChild
     children = [];
     state.compoundChildren.set(shape, children);
   }
-  children.push({ child: newChild, translation, rotation, scale });
+  // Copy: Babylon's addChildFromParent passes shared temporary vectors (TmpVectors).
+  children.push({ child: newChild, translation: translation?.clone(), rotation: rotation?.clone(), scale: scale?.clone() });
 
   const body = state.shapeToBody.get(shape);
   if (body) {
@@ -298,8 +306,8 @@ function applyShapePropertiesToCollider(state: RapierPluginState, collider: RAPI
     if (material.friction !== undefined) collider.setFriction(material.friction);
     if (material.restitution !== undefined) collider.setRestitution(material.restitution);
   }
-  const density = state.shapeDensityMap.get(shape);
-  if (density !== undefined) collider.setDensity(density);
+  // Applied to the collider by refreshMass, together with any mass override.
+  state.colliderDensity.set(collider.handle, state.shapeDensityMap.get(shape) ?? state.defaultDensity);
   if (state.triggerShapes.has(shape)) collider.setSensor(true);
   const membership = state.shapeFilterMembership.get(shape) ?? 0xFFFF;
   const collide = state.shapeFilterCollide.get(shape) ?? 0xFFFF;
@@ -315,6 +323,7 @@ function rebuildCompoundColliders(state: RapierPluginState, body: PhysicsBody, s
   const existing = state.bodyToColliders.get(body) ?? [];
   for (const col of existing) {
     state.colliderHandleToBody.delete(col.handle);
+    state.colliderDensity.delete(col.handle);
     state.world.removeCollider(col, false);
   }
 
@@ -333,9 +342,13 @@ function rebuildCompoundColliders(state: RapierPluginState, body: PhysicsBody, s
     collider.setTranslationWrtParent(pose.translation);
     collider.setRotationWrtParent(pose.rotation);
     applyShapePropertiesToCollider(state, collider, shape);
+    // Each part weighs by its own density, else the container's, else the default.
+    const density = state.shapeDensityMap.get(entry.child) ?? state.shapeDensityMap.get(shape) ?? state.defaultDensity;
+    state.colliderDensity.set(collider.handle, density);
     state.colliderHandleToBody.set(collider.handle, body);
     newColliders.push(collider);
   }
 
   state.bodyToColliders.set(body, newColliders);
+  refreshMass(state, body);
 }

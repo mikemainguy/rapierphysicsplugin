@@ -207,6 +207,20 @@ describe('containers', () => {
     expect(topAt(0)).toBeCloseTo(0.5, 4);
   });
 
+  it('children added with addChildFromParent each keep their own place', () => {
+    // Babylon passes its shared temporary vectors to the plugin here.
+    const c = new PhysicsShapeContainer(scene);
+    const parent = new TransformNode('parent', scene);
+    for (const x of [-2, 2]) {
+      const childNode = new TransformNode('child', scene);
+      childNode.position.x = x;
+      c.addChildFromParent(parent, box(), childNode);
+    }
+    staticBody(c);
+    expect(topAt(-2)).toBeCloseTo(0.5, 4);
+    expect(topAt(2)).toBeCloseTo(0.5, 4);
+  });
+
   it('adding a shape to a container does not move it when used on its own', () => {
     const child = box();
     const c = new PhysicsShapeContainer(scene);

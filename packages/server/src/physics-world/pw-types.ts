@@ -13,6 +13,8 @@ export interface CharacterControllerEntry {
 export interface PhysicsWorldContext {
   rapier: typeof RAPIER;
   world: RAPIER.World;
+  /** Density for shapes, in kg/m³ (Babylon Havok's default is 1000). */
+  defaultDensity: number;
   bodyMap: Map<string, RAPIER.RigidBody>;
   colliderMap: Map<string, RAPIER.Collider[]>;
   colliderHandleToBodyId: Map<number, string>;

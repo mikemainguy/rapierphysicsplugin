@@ -10,7 +10,7 @@ import type {
   IBasePhysicsCollisionEvent,
 } from '@babylonjs/core';
 import type { Vector3, Quaternion } from '@babylonjs/core';
-import type { Vec3 } from '@rapierphysicsplugin/shared';
+import type { Vec3, MassOverride, MassProps } from '@rapierphysicsplugin/shared';
 import { PhysicsConstraintAxisLimitMode, PhysicsConstraintMotorType } from '@babylonjs/core';
 
 export interface AxisConfig {
@@ -40,6 +40,14 @@ export interface ShapeRawData {
 export interface RapierPluginState {
   rapier: typeof RAPIER;
   world: RAPIER.World;
+  /** Density for shapes with none set, in kg/m³. */
+  defaultDensity: number;
+  /** The density each collider should have when its mass comes from its shape. */
+  colliderDensity: Map<number, number>;
+  /** Mass properties the user set, per rigid body (Havok keeps them per body instance). */
+  userMassProps: WeakMap<RAPIER.RigidBody, MassOverride>;
+  /** Shape-only and effective mass properties, per rigid body, as last applied. */
+  massCache: WeakMap<RAPIER.RigidBody, { shape: MassProps; effective: MassProps }>;
   bodyToRigidBody: Map<PhysicsBody, RAPIER.RigidBody>;
   bodyToColliders: Map<PhysicsBody, RAPIER.Collider[]>;
   shapeToColliderDesc: Map<PhysicsShape, RAPIER.ColliderDesc>;

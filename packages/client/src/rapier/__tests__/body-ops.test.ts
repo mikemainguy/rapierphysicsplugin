@@ -8,9 +8,6 @@ import {
   syncTransform,
   setMotionType,
   getMotionType,
-  computeMassProperties,
-  setMassProperties,
-  getMassProperties,
   setLinearDamping,
   getLinearDamping,
   setAngularDamping,
@@ -135,6 +132,10 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
       Vector3: MockVector3,
       Quaternion: MockQuaternion,
     } as any,
+    defaultDensity: 1000,
+    colliderDensity: new Map(),
+    userMassProps: new WeakMap(),
+    massCache: new WeakMap(),
     world: {
       createRigidBody: vi.fn(() => makeMockRigidBody()),
       removeRigidBody: vi.fn(),
@@ -471,101 +472,6 @@ describe('setMotionType / getMotionType', () => {
     const body = makeMockBody('missing');
     setMotionType(state, body, PhysicsMotionType.DYNAMIC);
     // no error thrown
-  });
-});
-
-describe('computeMassProperties / getMassProperties', () => {
-  let state: RapierPluginState;
-
-  beforeEach(() => {
-    state = makeState();
-  });
-
-  it('should return mass properties from the rigid body', () => {
-    const body = makeMockBody('mass');
-    const rb = makeMockRigidBody({
-      mass: vi.fn(() => 25),
-      localCom: vi.fn(() => ({ x: 0.5, y: 0.6, z: 0.7 })),
-      principalInertia: vi.fn(() => ({ x: 2, y: 3, z: 4 })),
-      principalInertiaLocalFrame: vi.fn(() => ({ x: 0, y: 0, z: 0, w: 1 })),
-    });
-    state.bodyToRigidBody.set(body, rb);
-
-    const props = computeMassProperties(state, body);
-    expect(props.mass).toBe(25);
-    expect(props.centerOfMass!.x).toBe(0.5);
-    expect(props.centerOfMass!.y).toBe(0.6);
-    expect(props.centerOfMass!.z).toBe(0.7);
-    expect(props.inertia!.x).toBe(2);
-    expect(props.inertia!.y).toBe(3);
-    expect(props.inertia!.z).toBe(4);
-  });
-
-  it('should return defaults when no rigid body is mapped', () => {
-    const body = makeMockBody('no-rb');
-    const props = computeMassProperties(state, body);
-    expect(props.mass).toBe(1);
-  });
-
-  it('getMassProperties should match computeMassProperties', () => {
-    const body = makeMockBody('gmp');
-    const rb = makeMockRigidBody();
-    state.bodyToRigidBody.set(body, rb);
-
-    const compute = computeMassProperties(state, body);
-    const get = getMassProperties(state, body);
-    expect(compute.mass).toBe(get.mass);
-  });
-});
-
-describe('setMassProperties', () => {
-  let state: RapierPluginState;
-
-  beforeEach(() => {
-    state = makeState();
-  });
-
-  it('should call setAdditionalMassProperties on the rigid body', () => {
-    const body = makeMockBody('smp');
-    const rb = makeMockRigidBody();
-    state.bodyToRigidBody.set(body, rb);
-
-    setMassProperties(state, body, {
-      mass: 50,
-      centerOfMass: makeBjsVector3(1, 2, 3),
-      inertia: makeBjsVector3(4, 5, 6),
-      inertiaOrientation: makeBjsQuaternion(0, 0, 0, 1),
-    } as any);
-
-    expect(rb.setAdditionalMassProperties).toHaveBeenCalledWith(
-      50,
-      expect.any(MockVector3),
-      expect.any(MockVector3),
-      expect.any(MockQuaternion),
-      true,
-    );
-  });
-
-  it('should default missing mass properties', () => {
-    const body = makeMockBody('def');
-    const rb = makeMockRigidBody();
-    state.bodyToRigidBody.set(body, rb);
-
-    setMassProperties(state, body, {} as any);
-
-    expect(rb.setAdditionalMassProperties).toHaveBeenCalledWith(
-      0,
-      expect.any(MockVector3),
-      expect.any(MockVector3),
-      expect.any(MockQuaternion),
-      true,
-    );
-  });
-
-  it('should be a no-op when no rigid body exists', () => {
-    const body = makeMockBody('missing');
-    setMassProperties(state, body, { mass: 10 } as any);
-    // no error
   });
 });
 

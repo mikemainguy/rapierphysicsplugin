@@ -102,8 +102,14 @@ export interface BodyDescriptor {
   motionType: MotionType;
   position: Vec3;
   rotation: Quat;
+  /** Overrides the mass computed from the shape (dynamic bodies). */
   mass?: number;
+  /** Overrides the centre of mass computed from the shape, in body space. */
   centerOfMass?: Vec3;
+  /** Overrides the principal inertia, per unit of mass (Babylon's convention). */
+  inertia?: Vec3;
+  /** Overrides the orientation of the principal inertia axes. */
+  inertiaOrientation?: Quat;
   restitution?: number;
   friction?: number;
   isTrigger?: boolean;

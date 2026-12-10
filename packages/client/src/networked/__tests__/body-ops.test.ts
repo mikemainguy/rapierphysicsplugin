@@ -65,6 +65,10 @@ function makeNetworkedState(overrides: Partial<NetworkedPluginState> = {}): Netw
       Vector3: MockVector3,
       Quaternion: MockQuaternion,
     } as any,
+    defaultDensity: 1000,
+    colliderDensity: new Map(),
+    userMassProps: new WeakMap(),
+    massCache: new WeakMap(),
     world: {} as any,
     bodyToRigidBody: new Map(),
     bodyToColliders: new Map(),
@@ -340,13 +344,14 @@ describe('onSetMassProperties', () => {
   it('should store mass override', () => {
     const body = makeMockBody('mass');
     onSetMassProperties(state, body, { mass: 42 } as any);
-    expect(state.bodyMassOverride.get(body)).toBe(42);
+    expect(state.bodyMassOverride.get(body)?.mass).toBe(42);
   });
 
-  it('should not store override when mass is undefined', () => {
-    const body = makeMockBody('no-mass');
-    onSetMassProperties(state, body, {} as any);
-    expect(state.bodyMassOverride.has(body)).toBe(false);
+  it('replaces the previous override, as Havok does', () => {
+    const body = makeMockBody('replace');
+    onSetMassProperties(state, body, { mass: 42 } as any);
+    onSetMassProperties(state, body, { inertia: { x: 1, y: 2, z: 3 } } as any);
+    expect(state.bodyMassOverride.get(body)).toEqual({ mass: undefined, centerOfMass: undefined, inertia: { x: 1, y: 2, z: 3 }, inertiaOrientation: undefined });
   });
 });
 
@@ -385,7 +390,7 @@ describe('onRemoveBody', () => {
     state.bodyIdToPhysicsBody.set(bodyId, body);
     state.remoteBodies.add(bodyId);
     state.pendingBodies.set(body, {} as any);
-    state.bodyMassOverride.set(body, 10);
+    state.bodyMassOverride.set(body, { mass: 10 });
 
     onRemoveBody(state, body);
 
@@ -457,7 +462,7 @@ describe('buildDescriptor', () => {
     const shape = makeMockShape();
     state.bodyToRigidBody.set(body, { mass: () => 5 } as any);
     state.shapeMaterialMap.set(shape, { friction: 0.5, restitution: 0 });
-    state.bodyMassOverride.set(body, 100);
+    state.bodyMassOverride.set(body, { mass: 100 });
 
     const pending = {
       motionType: PhysicsMotionType.DYNAMIC,

@@ -22,6 +22,12 @@ import { defaultLogger, type Logger } from './logger.js';
 export interface PhysicsServerOptions {
   /** Where server logs go. Defaults to the console at warn level; pass a pino logger for production. */
   logger?: Logger;
+  /**
+   * Density of shapes, in kg/m³, for bodies created without a mass. Defaults
+   * to 1000, as in Babylon's Havok plugin; set 1 for the pre-1.0.21 behaviour.
+   * Use the same value as the clients' `defaultDensity`.
+   */
+  defaultDensity?: number;
 }
 
 let clientIdCounter = 0;
@@ -40,7 +46,7 @@ export class PhysicsServer {
   constructor(rapier: typeof RAPIER, options: PhysicsServerOptions = {}) {
     this.rapier = rapier;
     this.logger = options.logger ?? defaultLogger;
-    this.roomManager = new RoomManager(rapier, this.logger);
+    this.roomManager = new RoomManager(rapier, this.logger, { defaultDensity: options.defaultDensity });
   }
 
   /**

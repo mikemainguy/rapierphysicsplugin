@@ -22,6 +22,7 @@ import type {
   PBRMaterialDefData,
   TextureDefData,
 } from '@rapierphysicsplugin/shared';
+import type { MassOverride } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from '../rapier/types.js';
 import type { PhysicsSyncClient } from '../sync/sync-client.js';
 
@@ -42,6 +43,12 @@ export interface NetworkedRapierPluginConfig {
 
   /** WASM backend selection (compat vs SIMD). */
   compute?: ComputeConfig;
+
+  /**
+   * Density of shapes with none set, in kg/m³ (default 1000, as in Babylon's
+   * Havok plugin). Use the same value as the server's `defaultDensity`.
+   */
+  defaultDensity?: number;
 
   /**
    * How far behind real-time the renderer draws, in milliseconds.
@@ -143,7 +150,8 @@ export interface NetworkedPluginState extends RapierPluginState {
   constraintToNetId: Map<PhysicsConstraint, string>;
   localConstraintIds: Set<string>;
   remoteConstraintJoints: Map<string, RAPIER.ImpulseJoint>;
-  bodyMassOverride: Map<PhysicsBody, number>;
+  /** What the user passed to setMassProperties, sent to the server with the body. */
+  bodyMassOverride: Map<PhysicsBody, MassOverride>;
   collisionCount: number;
   config: NetworkedRapierPluginConfig;
   simulationResetCallbacks: Array<() => void>;

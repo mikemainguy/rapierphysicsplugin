@@ -275,7 +275,7 @@ describe('NetworkedRapierPlugin', () => {
       plugin.setMassProperties(body, massProps);
 
       expect(RapierPlugin.prototype.setMassProperties).toHaveBeenCalledWith(body, massProps, undefined);
-      expect(plugin.bodyMassOverride.get(body)).toBe(10);
+      expect(plugin.bodyMassOverride.get(body)?.mass).toBe(10);
     });
 
     it('removeBody calls bodyOps then super', () => {

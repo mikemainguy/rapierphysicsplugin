@@ -24,6 +24,7 @@ import {
   readHashFromMaterialDef,
 } from '@rapierphysicsplugin/shared';
 import { PhysicsWorld } from './physics-world/index.js';
+import type { PhysicsWorldOptions } from './physics-world/index.js';
 import { defaultLogger, type Logger } from './logger.js';
 import { SimulationLoop } from './simulation-loop.js';
 import { StateManager } from './state-manager.js';
@@ -59,10 +60,10 @@ export class Room {
 
   private logger: Logger;
 
-  constructor(id: string, rapier: typeof RAPIER, gravity?: Vec3, logger: Logger = defaultLogger) {
+  constructor(id: string, rapier: typeof RAPIER, gravity?: Vec3, logger: Logger = defaultLogger, worldOptions: PhysicsWorldOptions = {}) {
     this.id = id;
     this.logger = logger;
-    this.physicsWorld = new PhysicsWorld(rapier, gravity, logger);
+    this.physicsWorld = new PhysicsWorld(rapier, gravity, logger, worldOptions);
     this.simulationLoop = new SimulationLoop(this, logger);
     this.stateManager = new StateManager();
   }

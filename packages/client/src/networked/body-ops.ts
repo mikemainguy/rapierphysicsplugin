@@ -17,6 +17,7 @@ import type {
   ContainerChildShape,
 } from '@rapierphysicsplugin/shared';
 import type { NetworkedPluginState, PendingBodyInfo, CachedShapeInfo } from './types.js';
+import { toMassOverride } from '../rapier/mass-ops.js';
 import { motionTypeToWire } from './types.js';
 export function onInitBody(
   state: NetworkedPluginState,
@@ -94,9 +95,8 @@ export function onSetMassProperties(
   body: PhysicsBody,
   massProps: PhysicsMassProperties,
 ): void {
-  if (massProps.mass !== undefined) {
-    state.bodyMassOverride.set(body, massProps.mass);
-  }
+  // Like Havok, each call replaces what the user set before; all fields go to the server.
+  state.bodyMassOverride.set(body, toMassOverride(massProps));
 }
 
 export function onExecuteStep(
@@ -191,7 +191,8 @@ export function buildDescriptor(
   const material = state.shapeMaterialMap.get(shape) ?? { friction: undefined, restitution: undefined };
   const massOverride = state.bodyMassOverride.get(body);
   const rb = state.bodyToRigidBody.get(body);
-  const mass = massOverride !== undefined ? massOverride : (rb ? rb.mass() : undefined);
+  // The mass as computed locally (shape × density, or the user's), so the server matches it.
+  const mass = massOverride?.mass ?? (rb ? rb.mass() : undefined);
   const owned = body.transformNode?.metadata?.owned === true;
 
   return {
@@ -201,6 +202,9 @@ export function buildDescriptor(
     position: { x: pending.position.x, y: pending.position.y, z: pending.position.z },
     rotation: { x: pending.orientation.x, y: pending.orientation.y, z: pending.orientation.z, w: pending.orientation.w },
     mass,
+    centerOfMass: massOverride?.centerOfMass,
+    inertia: massOverride?.inertia,
+    inertiaOrientation: massOverride?.inertiaOrientation,
     friction: material.friction,
     restitution: material.restitution,
     ownerId: owned ? (state.syncClient.getClientId() ?? '__self__') : undefined,

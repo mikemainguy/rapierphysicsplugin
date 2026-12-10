@@ -1,5 +1,6 @@
 export { PhysicsSyncClient } from './sync/sync-client.js';
 export { RapierPlugin } from './rapier/plugin.js';
+export type { RapierPluginOptions } from './rapier/plugin.js';
 export { NetworkedRapierPlugin } from './networked/plugin.js';
 export type { NetworkedRapierPluginConfig } from './networked/plugin.js';
 export type { IRapierPhysicsPlugin } from './rapier/rapier-plugin-interface.js';
