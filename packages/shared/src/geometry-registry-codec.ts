@@ -1,3 +1,5 @@
+import { ByteReader, encodeBytes, fnv1a32Hex, readLeadingString, readStringAt, readVertexData, vertexDataChunks, writeVertexData } from './byte-codec.js';
+
 /**
  * Geometry Registry wire format — content-hash deduplication for mesh geometry.
  *
@@ -21,10 +23,6 @@
 export const OPCODE_GEOMETRY_DEF = 0x04;
 export const OPCODE_MESH_REF = 0x05;
 
-const FLAG_HAS_NORMALS = 0x01;
-const FLAG_HAS_UVS = 0x02;
-const FLAG_HAS_COLORS = 0x04;
-
 export interface GeometryDefData {
   hash: string;
   positions: Float32Array;
@@ -40,17 +38,6 @@ export interface MeshRefData {
   materialHash: string;
 }
 
-// --- FNV-1a 32-bit hash ---
-
-function fnv1a32(data: Uint8Array): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < data.length; i++) {
-    hash ^= data[i];
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
 /**
  * Compute a content hash over all vertex attribute bytes + index bytes.
  * Format: "{vertexCount}-{indexCount}-{hex8}"
@@ -62,40 +49,8 @@ export function computeGeometryHash(
   colors: Float32Array | undefined,
   indices: Uint32Array,
 ): string {
-  const vertexCount = positions.length / 3;
-  const indexCount = indices.length;
-
-  // Compute total byte length for all attribute arrays
-  let totalBytes = positions.byteLength + indices.byteLength;
-  if (normals) totalBytes += normals.byteLength;
-  if (uvs) totalBytes += uvs.byteLength;
-  if (colors) totalBytes += colors.byteLength;
-
-  // Concatenate all attribute bytes into a single buffer for hashing
-  const combined = new Uint8Array(totalBytes);
-  let offset = 0;
-
-  combined.set(new Uint8Array(positions.buffer, positions.byteOffset, positions.byteLength), offset);
-  offset += positions.byteLength;
-
-  if (normals) {
-    combined.set(new Uint8Array(normals.buffer, normals.byteOffset, normals.byteLength), offset);
-    offset += normals.byteLength;
-  }
-  if (uvs) {
-    combined.set(new Uint8Array(uvs.buffer, uvs.byteOffset, uvs.byteLength), offset);
-    offset += uvs.byteLength;
-  }
-  if (colors) {
-    combined.set(new Uint8Array(colors.buffer, colors.byteOffset, colors.byteLength), offset);
-    offset += colors.byteLength;
-  }
-
-  combined.set(new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength), offset);
-
-  const hash = fnv1a32(combined);
-  const hex = hash.toString(16).padStart(8, '0');
-  return `${vertexCount}-${indexCount}-${hex}`;
+  const hex = fnv1a32Hex(...vertexDataChunks({ positions, normals, uvs, colors, indices }));
+  return `${positions.length / 3}-${indices.length}-${hex}`;
 }
 
 // --- GEOMETRY_DEF encode/decode ---
@@ -108,112 +63,15 @@ export function encodeGeometryDef(
   colors: Float32Array | undefined,
   indices: Uint32Array,
 ): Uint8Array {
-  const encoder = new TextEncoder();
-  const hashBytes = encoder.encode(hash);
-  const vertexCount = positions.length / 3;
-
-  let flags = 0;
-  if (normals) flags |= FLAG_HAS_NORMALS;
-  if (uvs) flags |= FLAG_HAS_UVS;
-  if (colors) flags |= FLAG_HAS_COLORS;
-
-  // Total size: opcode(1) + hashLen(1) + hash + flags(1) + vertexCount(4) + indexCount(4)
-  //   + positions + normals? + uvs? + colors? + indices
-  let totalSize = 1 + 1 + hashBytes.length + 1 + 4 + 4;
-  totalSize += positions.byteLength;
-  if (normals) totalSize += normals.byteLength;
-  if (uvs) totalSize += uvs.byteLength;
-  if (colors) totalSize += colors.byteLength;
-  totalSize += indices.byteLength;
-
-  const buf = new ArrayBuffer(totalSize);
-  const view = new DataView(buf);
-  const arr = new Uint8Array(buf);
-  let offset = 0;
-
-  // Header
-  view.setUint8(offset, OPCODE_GEOMETRY_DEF); offset += 1;
-  view.setUint8(offset, hashBytes.length); offset += 1;
-  arr.set(hashBytes, offset); offset += hashBytes.length;
-  view.setUint8(offset, flags); offset += 1;
-  view.setUint32(offset, vertexCount, true); offset += 4;
-  view.setUint32(offset, indices.length, true); offset += 4;
-
-  // Positions
-  arr.set(new Uint8Array(positions.buffer, positions.byteOffset, positions.byteLength), offset);
-  offset += positions.byteLength;
-
-  // Normals
-  if (normals) {
-    arr.set(new Uint8Array(normals.buffer, normals.byteOffset, normals.byteLength), offset);
-    offset += normals.byteLength;
-  }
-
-  // UVs
-  if (uvs) {
-    arr.set(new Uint8Array(uvs.buffer, uvs.byteOffset, uvs.byteLength), offset);
-    offset += uvs.byteLength;
-  }
-
-  // Vertex colors
-  if (colors) {
-    arr.set(new Uint8Array(colors.buffer, colors.byteOffset, colors.byteLength), offset);
-    offset += colors.byteLength;
-  }
-
-  // Indices
-  arr.set(new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength), offset);
-
-  return arr;
+  return encodeBytes((w) => {
+    w.u8(OPCODE_GEOMETRY_DEF).str(hash);
+    writeVertexData(w, { positions, normals, uvs, colors, indices });
+  });
 }
 
 export function decodeGeometryDef(data: Uint8Array): GeometryDefData {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const decoder = new TextDecoder();
-  let offset = 1; // skip opcode
-
-  const hashLength = view.getUint8(offset); offset += 1;
-  const hash = decoder.decode(data.subarray(offset, offset + hashLength));
-  offset += hashLength;
-
-  const flags = view.getUint8(offset); offset += 1;
-  const vertexCount = view.getUint32(offset, true); offset += 4;
-  const indexCount = view.getUint32(offset, true); offset += 4;
-
-  // Positions
-  const posBytes = vertexCount * 3 * 4;
-  const positions = new Float32Array(data.slice(offset, offset + posBytes).buffer);
-  offset += posBytes;
-
-  // Normals
-  let normals: Float32Array | undefined;
-  if (flags & FLAG_HAS_NORMALS) {
-    const nBytes = vertexCount * 3 * 4;
-    normals = new Float32Array(data.slice(offset, offset + nBytes).buffer);
-    offset += nBytes;
-  }
-
-  // UVs
-  let uvs: Float32Array | undefined;
-  if (flags & FLAG_HAS_UVS) {
-    const uBytes = vertexCount * 2 * 4;
-    uvs = new Float32Array(data.slice(offset, offset + uBytes).buffer);
-    offset += uBytes;
-  }
-
-  // Vertex colors
-  let colors: Float32Array | undefined;
-  if (flags & FLAG_HAS_COLORS) {
-    const cBytes = vertexCount * 4 * 4;
-    colors = new Float32Array(data.slice(offset, offset + cBytes).buffer);
-    offset += cBytes;
-  }
-
-  // Indices
-  const idxBytes = indexCount * 4;
-  const indices = new Uint32Array(data.slice(offset, offset + idxBytes).buffer);
-
-  return { hash, positions, normals, uvs, colors, indices };
+  const r = new ByteReader(data);
+  return { hash: r.str(), ...readVertexData(r) };
 }
 
 // --- MESH_REF encode/decode ---
@@ -223,85 +81,28 @@ export function encodeMeshRef(
   geometryHash: string,
   materialHash: string,
 ): Uint8Array {
-  const encoder = new TextEncoder();
-  const bodyIdBytes = encoder.encode(bodyId);
-  const hashBytes = encoder.encode(geometryHash);
-  const matHashBytes = encoder.encode(materialHash);
-
-  // opcode(1) + bodyIdLen(1) + bodyId + hashLen(1) + hash + matHashLen(1) + matHash
-  const totalSize = 1 + 1 + bodyIdBytes.length + 1 + hashBytes.length + 1 + matHashBytes.length;
-
-  const buf = new ArrayBuffer(totalSize);
-  const view = new DataView(buf);
-  const arr = new Uint8Array(buf);
-  let offset = 0;
-
-  view.setUint8(offset, OPCODE_MESH_REF); offset += 1;
-  view.setUint8(offset, bodyIdBytes.length); offset += 1;
-  arr.set(bodyIdBytes, offset); offset += bodyIdBytes.length;
-  view.setUint8(offset, hashBytes.length); offset += 1;
-  arr.set(hashBytes, offset); offset += hashBytes.length;
-  view.setUint8(offset, matHashBytes.length); offset += 1;
-  arr.set(matHashBytes, offset); offset += matHashBytes.length;
-
-  return arr;
+  return encodeBytes((w) => w.u8(OPCODE_MESH_REF).str(bodyId).str(geometryHash).str(materialHash));
 }
 
 export function decodeMeshRef(data: Uint8Array): MeshRefData {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const decoder = new TextDecoder();
-  let offset = 1; // skip opcode
-
-  const bodyIdLength = view.getUint8(offset); offset += 1;
-  const bodyId = decoder.decode(data.subarray(offset, offset + bodyIdLength));
-  offset += bodyIdLength;
-
-  const hashLength = view.getUint8(offset); offset += 1;
-  const geometryHash = decoder.decode(data.subarray(offset, offset + hashLength));
-  offset += hashLength;
-
-  const matHashLength = view.getUint8(offset); offset += 1;
-  const materialHash = decoder.decode(data.subarray(offset, offset + matHashLength));
-
-  return {
-    bodyId,
-    geometryHash,
-    materialHash,
-  };
+  const r = new ByteReader(data);
+  return { bodyId: r.str(), geometryHash: r.str(), materialHash: r.str() };
 }
 
-// --- Fast header readers (for server routing without full decode) ---
+// --- Header readers (for server routing without decoding the vertex data) ---
 
 /** Read just the hash from a GEOMETRY_DEF header. */
-export function readHashFromGeometryDef(data: Uint8Array): string {
-  const decoder = new TextDecoder();
-  const hashLength = data[1];
-  return decoder.decode(data.subarray(2, 2 + hashLength));
-}
+export const readHashFromGeometryDef = readLeadingString;
 
 /** Read just the bodyId from a MESH_REF header. */
-export function readBodyIdFromMeshRef(data: Uint8Array): string {
-  const decoder = new TextDecoder();
-  const bodyIdLength = data[1];
-  return decoder.decode(data.subarray(2, 2 + bodyIdLength));
-}
+export const readBodyIdFromMeshRef = readLeadingString;
 
-/** Read just the geometry hash from a MESH_REF header. */
+/** Read just the geometry hash from a MESH_REF (skip the bodyId). */
 export function readGeometryHashFromMeshRef(data: Uint8Array): string {
-  const decoder = new TextDecoder();
-  const bodyIdLength = data[1];
-  const hashOffset = 2 + bodyIdLength;
-  const hashLength = data[hashOffset];
-  return decoder.decode(data.subarray(hashOffset + 1, hashOffset + 1 + hashLength));
+  return readStringAt(data, 1);
 }
 
-/** Read just the material hash from a MESH_REF header (skip bodyId + geoHash). */
+/** Read just the material hash from a MESH_REF (skip the bodyId and geometry hash). */
 export function readMaterialHashFromMeshRef(data: Uint8Array): string {
-  const decoder = new TextDecoder();
-  const bodyIdLength = data[1];
-  const geoHashOffset = 2 + bodyIdLength;
-  const geoHashLength = data[geoHashOffset];
-  const matHashOffset = geoHashOffset + 1 + geoHashLength;
-  const matHashLength = data[matHashOffset];
-  return decoder.decode(data.subarray(matHashOffset + 1, matHashOffset + 1 + matHashLength));
+  return readStringAt(data, 2);
 }
