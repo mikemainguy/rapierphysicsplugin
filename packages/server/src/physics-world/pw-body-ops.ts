@@ -7,13 +7,14 @@ import type {
 import type { PhysicsWorldContext } from './pw-types.js';
 import {
   DEFAULT_CC_SNAP_DISTANCE, applyMassProperties, applyColliderMaterial, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING,
-  colliderDescFromDescriptor,
+  colliderDescFromDescriptor, assertIdLength,
 } from '@rapierphysicsplugin/shared';
 
 export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): string {
   const { rapier, world } = ctx;
   const { id, shape, motionType, position, rotation, restitution, friction, frictionCombine, restitutionCombine, isTrigger } = descriptor;
 
+  assertIdLength(id, 'Body id');
   if (ctx.bodyMap.has(id)) {
     throw new Error(`Body with id "${id}" already exists`);
   }

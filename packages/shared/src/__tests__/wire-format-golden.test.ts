@@ -14,6 +14,7 @@ import {
   encodeTextureDef, decodeTextureDef, computeTextureHash,
   encodeMaterialDef, decodeMaterialDef, computeMaterialHash,
   encodePBRMaterialDef, decodePBRMaterialDef, computePBRMaterialHash,
+  encodeRoomState, decodeRoomState, assertIdLength, MessageType, MAX_ID_BYTES,
 } from '../index.js';
 import type { MaterialDefData, PBRMaterialDefData } from '../index.js';
 
@@ -181,5 +182,56 @@ describe('asset wire format: decoding', () => {
       expect(bytes.byteOffset).toBe(0);
       expect(bytes.buffer.byteLength).toBe(bytes.length);
     }
+  });
+});
+
+describe('ids and hashes longer than 255 bytes', () => {
+  // A string's length travels in one byte. Before 1.0.23 a longer one wrapped that byte and corrupted the message.
+  const fits = 'x'.repeat(255);
+  const tooLong = 'x'.repeat(256);
+  const wide = '日'.repeat(86); // 86 characters, 258 bytes
+  const state = (id: string) => ({
+    type: MessageType.ROOM_STATE as const, tick: 1, timestamp: 2, isDelta: false,
+    bodies: [{ id, position: { x: 1, y: 2, z: 3 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, linVel: { x: 0, y: 0, z: 0 }, angVel: { x: 0, y: 0, z: 0 } }],
+  });
+
+  it('every asset message refuses one, naming the limit and the size', () => {
+    const material = { ...standard, hash: 'h' };
+    const attempts = [
+      () => encodeMeshRef(tooLong, 'g', 'm'),
+      () => encodeMeshRef('b', tooLong, 'm'),
+      () => encodeMeshRef('b', 'g', tooLong),
+      () => encodeMeshRef(wide, 'g', 'm'),
+      () => encodeGeometryDef(tooLong, positions, undefined, undefined, undefined, indices),
+      () => encodeMeshBinary(tooLong, positions, undefined, undefined, undefined, indices),
+      () => encodeTextureDef(tooLong, new Uint8Array(1)),
+      () => encodeMaterialDef({ ...material, hash: tooLong }),
+      () => encodeMaterialDef({ ...material, normalTextureHash: tooLong }),
+      () => encodePBRMaterialDef({ ...pbr, opacityTextureHash: tooLong }),
+    ];
+    for (const attempt of attempts) expect(attempt).toThrow(RangeError);
+    expect(() => encodeMeshRef(tooLong, 'g', 'm')).toThrow(/256 bytes.*limit is 255 bytes/);
+    expect(() => encodeMeshRef(wide, 'g', 'm')).toThrow(/258 bytes/);
+  });
+
+  it('255 bytes still travels whole', () => {
+    expect(decodeMeshRef(encodeMeshRef(fits, fits, fits))).toEqual({ bodyId: fits, geometryHash: fits, materialHash: fits });
+    expect(decodeGeometryDef(encodeGeometryDef(fits, positions, undefined, undefined, undefined, indices)).hash).toBe(fits);
+    expect(decodeMaterialDef(encodeMaterialDef({ ...standard, diffuseTextureHash: fits })).diffuseTextureHash).toBe(fits);
+  });
+
+  it('room state with string ids refuses one; with numeric ids the string never travels', () => {
+    expect(() => encodeRoomState(state(tooLong))).toThrow(/Body id is 256 bytes/);
+    expect(decodeRoomState(encodeRoomState(state(fits))).bodies[0].id).toBe(fits);
+    const bytes = encodeRoomState(state(tooLong), new Map([[tooLong, 7]]));
+    expect(decodeRoomState(bytes, new Map([[7, tooLong]])).bodies[0].id).toBe(tooLong);
+  });
+
+  it('assertIdLength counts UTF-8 bytes, not characters', () => {
+    expect(MAX_ID_BYTES).toBe(255);
+    expect(() => assertIdLength(fits)).not.toThrow();
+    expect(() => assertIdLength('日'.repeat(85))).not.toThrow(); // 255 bytes
+    expect(() => assertIdLength(wide, 'Body id')).toThrow(/^Body id is 258 bytes as UTF-8 \("日+…"\); the limit is 255 bytes$/);
+    expect(() => assertIdLength(tooLong)).toThrow(RangeError);
   });
 });

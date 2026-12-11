@@ -11,6 +11,7 @@ export * from './rapier-shapes.js';
 export * from './queries.js';
 export * from './protocol.js';
 export * from './types.js';
+export * from './ids.js';
 export * from './serialization.js';
 export * from './binary-state-codec.js';
 export * from './binary-mesh-codec.js';

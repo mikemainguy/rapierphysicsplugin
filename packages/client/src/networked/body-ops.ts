@@ -18,7 +18,7 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import type { NetworkedPluginState, PendingBodyInfo, CachedShapeInfo } from './types.js';
 import { toMassOverride } from '../rapier/mass-ops.js';
-import { DEFAULT_ANGULAR_DAMPING } from '@rapierphysicsplugin/shared';
+import { DEFAULT_ANGULAR_DAMPING, assertIdLength } from '@rapierphysicsplugin/shared';
 import { motionTypeToWire } from './types.js';
 export function onInitBody(
   state: NetworkedPluginState,
@@ -62,6 +62,7 @@ export function onSetShape(
     if (pending && shapeInfo) {
       const name = body.transformNode?.name;
       const bodyId = name || crypto.randomUUID();
+      assertIdLength(bodyId, "Body id (the mesh's name)");
       state.bodyToId.set(body, bodyId);
       state.idToBody.set(bodyId, body);
       state.bodyIdToPhysicsBody.set(bodyId, body);

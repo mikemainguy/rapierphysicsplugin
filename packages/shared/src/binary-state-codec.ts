@@ -1,6 +1,7 @@
 import type { RoomStateMessage } from './protocol.js';
 import type { BodyState } from './types.js';
 import { MessageType } from './protocol.js';
+import { MAX_ID_BYTES, idTooLongError } from './ids.js';
 import { FIELD_POSITION, FIELD_ROTATION, FIELD_LIN_VEL, FIELD_ANG_VEL, FIELD_ALL } from './types.js';
 
 /**
@@ -17,7 +18,7 @@ import { FIELD_POSITION, FIELD_ROTATION, FIELD_LIN_VEL, FIELD_ANG_VEL, FIELD_ALL
  *   If flags & 0x02 (numeric IDs):
  *     [bodyIndex: u16 LE]
  *   Else (string IDs):
- *     [idLength: u8] [id: utf8]
+ *     [idLength: u8] [id: utf8]      — so an id is at most 255 bytes
  *   [fieldMask: u8]
  *   If fieldMask & 0x01: [pos.x: f32] [pos.y: f32] [pos.z: f32]          (12 bytes)
  *   If fieldMask & 0x02: [smallest-three quaternion]                       (7 bytes)
@@ -51,7 +52,9 @@ export function encodeRoomState(
   if (!useNumericIds) {
     encodedIds = [];
     for (const body of msg.bodies) {
-      encodedIds.push(encoder.encode(body.id));
+      const idBytes = encoder.encode(body.id);
+      if (idBytes.length > MAX_ID_BYTES) throw idTooLongError('Body id', body.id, idBytes.length);
+      encodedIds.push(idBytes);
     }
   }
 

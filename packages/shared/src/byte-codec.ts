@@ -1,11 +1,13 @@
 /**
  * Building blocks for the hand-laid-out binary messages (geometry, mesh
  * references, textures, materials). Everything is little-endian. A string is
- * one length byte followed by its UTF-8 bytes.
+ * one length byte followed by its UTF-8 bytes, so at most 255 bytes long.
  *
  * Internal to this package: the message layouts are documented in the codec
  * files that use it.
  */
+
+import { MAX_ID_BYTES, idTooLongError } from './ids.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -47,7 +49,12 @@ export class ByteWriter {
   array(array: ArrayBufferView): this { return this.bytes(bytesOf(array)); }
   /** UTF-8 bytes with no length byte. */
   utf8(text: string): this { return this.bytes(encoder.encode(text)); }
-  str(text: string): this { const bytes = encoder.encode(text); return this.u8(bytes.length).bytes(bytes); }
+  /** Throws a RangeError for a string over 255 bytes, whose length would not fit its byte. */
+  str(text: string): this {
+    const bytes = encoder.encode(text);
+    if (bytes.length > MAX_ID_BYTES) throw idTooLongError('A string in a binary message', text, bytes.length);
+    return this.u8(bytes.length).bytes(bytes);
+  }
 }
 
 /**

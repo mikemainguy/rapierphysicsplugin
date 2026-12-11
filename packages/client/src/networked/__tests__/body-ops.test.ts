@@ -144,6 +144,24 @@ describe('onSetShape', () => {
     expect(state.syncClient.addBody).not.toHaveBeenCalled();
   });
 
+  it('refuses a mesh name over 255 bytes, which could not travel as a body id', () => {
+    const name = '日'.repeat(86); // 258 bytes
+    const body = makeMockBody(name);
+    const shape = makeMockShape();
+    state.pendingBodies.set(body, { motionType: PhysicsMotionType.DYNAMIC, position: makeBjsVector3(), orientation: makeBjsQuaternion() } as any);
+    state.shapeParamsCache.set(shape, { type: PhysicsShapeType.SPHERE, options: { radius: 1 } } as any);
+
+    expect(() => onSetShape(state, body, shape, vi.fn())).toThrow(/Body id \(the mesh's name\) is 258 bytes.*limit is 255 bytes/);
+    expect(state.bodyToId.size).toBe(0);
+    expect(state.idToBody.size).toBe(0);
+    expect(state.pendingDescriptors.size).toBe(0);
+
+    const ok = makeMockBody('x'.repeat(255));
+    state.pendingBodies.set(ok, { motionType: PhysicsMotionType.DYNAMIC, position: makeBjsVector3(), orientation: makeBjsQuaternion() } as any);
+    expect(() => onSetShape(state, ok, shape, vi.fn())).not.toThrow();
+    expect(state.bodyToId.get(ok)).toBe('x'.repeat(255));
+  });
+
   it('should not send descriptor when shape is null', async () => {
     const body = makeMockBody('null-shape');
     onSetShape(state, body, null, vi.fn());

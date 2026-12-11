@@ -69,6 +69,8 @@ const agg = new PhysicsAggregate(box, PhysicsShapeType.BOX, {
 }, scene);
 ```
 
+In networked mode a body's id is its mesh's name, or a random id if the mesh has none. An id can be at most 255 bytes as UTF-8: creating a body whose mesh name is longer throws, and the server refuses a body with a longer id.
+
 ### Motion Types
 
 | Type | Babylon Enum | Behavior |

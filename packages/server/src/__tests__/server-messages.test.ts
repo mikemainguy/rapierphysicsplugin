@@ -200,6 +200,19 @@ describe('PhysicsServer message handling', () => {
       expect(typeof (atB as { bodyIndex?: number }).bodyIndex).toBe('number');
     });
 
+    it('ADD_BODY with an id over 255 bytes is refused with an ERROR; 255 bytes is accepted', async () => {
+      const { a, b } = await twoInRoom();
+      a.send({ type: MessageType.ADD_BODY, body: box('日'.repeat(86)) }); // 258 bytes
+      const err = await a.waitFor<{ type: MessageType.ERROR; message: string } & ServerMessage>(MessageType.ERROR);
+      expect(err.message).toMatch(/Body id is 258 bytes.*limit is 255 bytes/);
+
+      const longest = 'x'.repeat(255);
+      a.send({ type: MessageType.ADD_BODY, body: box(longest) });
+      await b.waitFor(MessageType.ADD_BODY, (m: ServerMessage) => (m as { body: BodyDescriptor }).body.id === longest);
+      expect(b.count(MessageType.ADD_BODY)).toBe(1); // the refused body reached nobody
+      expect(server.getRoomManager().getRoom('room')!.physicsWorld.hasBody(longest)).toBe(true);
+    });
+
     it('a late joiner receives existing bodies in ROOM_JOINED', async () => {
       const { a } = await twoInRoom();
       a.send({ type: MessageType.ADD_BODY, body: box('b1') });
