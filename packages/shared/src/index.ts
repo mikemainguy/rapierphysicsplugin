@@ -7,6 +7,7 @@ export * from './fluid-geometry.js';
 export * from './mass-properties.js';
 export * from './constraint-utils.js';
 export * from './joints.js';
+export * from './kinematics.js';
 export * from './protocol.js';
 export * from './types.js';
 export * from './serialization.js';

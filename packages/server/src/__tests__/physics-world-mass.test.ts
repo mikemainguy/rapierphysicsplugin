@@ -30,8 +30,9 @@ function linearResponse(id: string): number {
   return world.getBodyState(id)!.linVel.x;
 }
 
-/** ω_z from a 1 N·s impulse 0.5 m from the body's origin at x (L = 0.5). */
+/** ω_z from a 1 N·s impulse 0.5 m from the body's origin at x (L = 0.5), undamped. */
 function angularResponse(id: string, x = 0): number {
+  world.setBodyDamping(id, 0, 0); // measure inertia alone, without the default angular damping
   world.applyInput({ type: 'applyImpulse', bodyId: id, data: { impulse: { x: 0, y: 1, z: 0 }, point: { x: x + 0.5, y: 0, z: 0 } } });
   world.step();
   return world.getBodyState(id)!.angVel.z;

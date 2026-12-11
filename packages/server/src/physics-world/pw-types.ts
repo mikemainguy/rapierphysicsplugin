@@ -32,6 +32,8 @@ export interface PhysicsWorldContext {
   fluidBodies: Map<string, import('@rapierphysicsplugin/shared').BodyFluidSettings>;
   /** Rigid-body handles given a force this step; their forces are cleared after it. */
   forcedBodies: Set<number>;
+  /** Velocities of kinematic bodies, by rigid-body handle (see shared/kinematics.ts). */
+  kinematicVelocities: import('@rapierphysicsplugin/shared').KinematicVelocities;
   bodyMap: Map<string, RAPIER.RigidBody>;
   colliderMap: Map<string, RAPIER.Collider[]>;
   colliderHandleToBodyId: Map<number, string>;

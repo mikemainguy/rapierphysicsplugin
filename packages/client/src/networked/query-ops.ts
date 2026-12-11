@@ -52,6 +52,13 @@ export function setAngularVelocity(state: NetworkedPluginState, body: PhysicsBod
   state.syncClient.sendInput([{ type: 'setAngularVelocity', bodyId, data: { angVel: vec3ToPlain(angVel) } }]);
 }
 
+/** Body damping changed after the body got its id: tell the server (it is authoritative). */
+export function setDamping(state: NetworkedPluginState, body: PhysicsBody, damping: { linearDamping?: number; angularDamping?: number }): void {
+  const bodyId = state.bodyToId.get(body);
+  if (!bodyId) return;
+  state.syncClient.sendInput([{ type: 'setDamping', bodyId, data: damping }]);
+}
+
 export function setTargetTransform(
   state: NetworkedPluginState,
   body: PhysicsBody,

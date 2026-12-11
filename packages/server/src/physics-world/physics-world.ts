@@ -26,6 +26,7 @@ import {
   applyForce as applyForceFn,
   applyImpulse as applyImpulseFn,
   setBodyVelocity as setBodyVelocityFn,
+  setBodyDamping as setBodyDampingFn,
   setBodyPosition as setBodyPositionFn,
   setBodyRotation as setBodyRotationFn,
 } from './pw-body-ops.js';
@@ -94,6 +95,7 @@ export class PhysicsWorld {
       fluidRegions: new Map(),
       fluidBodies: new Map(),
       forcedBodies: new Set(),
+      kinematicVelocities: new Map(),
       bodyMap: new Map(),
       colliderMap: new Map(),
       colliderHandleToBodyId: new Map(),
@@ -114,7 +116,10 @@ export class PhysicsWorld {
   removeBody(id: string): void { removeBodyFn(this.ctx, id); }
   applyForce(id: string, force: Vec3, point?: Vec3): void { applyForceFn(this.ctx, id, force, point); }
   applyImpulse(id: string, impulse: Vec3, point?: Vec3): void { applyImpulseFn(this.ctx, id, impulse, point); }
+  /** A kinematic body keeps moving at this velocity, as an ANIMATED body does in Havok. */
   setBodyVelocity(id: string, linVel: Vec3, angVel?: Vec3): void { setBodyVelocityFn(this.ctx, id, linVel, angVel); }
+  /** Linear and/or angular damping, per second; a part left undefined is unchanged. */
+  setBodyDamping(id: string, linearDamping?: number, angularDamping?: number): void { setBodyDampingFn(this.ctx, id, linearDamping, angularDamping); }
   setBodyPosition(id: string, position: Vec3): void { setBodyPositionFn(this.ctx, id, position); }
   setBodyRotation(id: string, rotation: Quat): void { setBodyRotationFn(this.ctx, id, rotation); }
 

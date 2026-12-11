@@ -10,7 +10,7 @@ import type {
   IBasePhysicsCollisionEvent,
 } from '@babylonjs/core';
 import type { Vector3, Quaternion } from '@babylonjs/core';
-import type { Vec3, MassOverride, MassProps, ManagedJoint } from '@rapierphysicsplugin/shared';
+import type { Vec3, MassOverride, MassProps, ManagedJoint, KinematicVelocities } from '@rapierphysicsplugin/shared';
 import { PhysicsConstraintAxisLimitMode, PhysicsConstraintMotorType } from '@babylonjs/core';
 
 export interface AxisConfig {
@@ -57,6 +57,8 @@ export interface RapierPluginState {
   fluidBodies: Map<PhysicsBody, import('@rapierphysicsplugin/shared').BodyFluidSettings>;
   /** Rigid bodies given a force or torque this step; cleared after it (forces last one step). */
   forcedBodies: Set<number>;
+  /** Velocities of ANIMATED bodies, by rigid-body handle (see shared/kinematics.ts). */
+  kinematicVelocities: KinematicVelocities;
   /** The density each collider should have when its mass comes from its shape. */
   colliderDensity: Map<number, number>;
   /** Mass properties the user set, per rigid body (Havok keeps them per body instance). */

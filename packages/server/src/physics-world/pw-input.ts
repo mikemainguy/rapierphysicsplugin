@@ -1,6 +1,6 @@
 import type { InputAction } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
-import { applyForce, applyImpulse, setBodyVelocity, setBodyPosition, setBodyRotation } from './pw-body-ops.js';
+import { applyForce, applyImpulse, setBodyVelocity, setBodyAngularVelocity, setBodyDamping, setBodyPosition, setBodyRotation } from './pw-body-ops.js';
 
 export function applyInput(ctx: PhysicsWorldContext, action: InputAction): void {
   switch (action.type) {
@@ -43,15 +43,10 @@ export function applyInput(ctx: PhysicsWorldContext, action: InputAction): void 
       }
       break;
     case 'setAngularVelocity':
-      if (action.data.angVel) {
-        const body = ctx.bodyMap.get(action.bodyId);
-        if (body) {
-          body.setAngvel(
-            new ctx.rapier.Vector3(action.data.angVel.x, action.data.angVel.y, action.data.angVel.z),
-            true,
-          );
-        }
-      }
+      if (action.data.angVel) setBodyAngularVelocity(ctx, action.bodyId, action.data.angVel);
+      break;
+    case 'setDamping':
+      setBodyDamping(ctx, action.bodyId, action.data.linearDamping, action.data.angularDamping);
       break;
     case 'setPosition':
       if (action.data.position) {

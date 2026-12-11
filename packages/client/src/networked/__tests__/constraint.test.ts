@@ -6,6 +6,8 @@ import { NetworkedRapierPlugin } from '../plugin.js';
 
 const mockRigidBody = {
   mass: () => 5,
+  linearDamping: () => 0,
+  angularDamping: () => 0.1,
   translation: () => ({ x: 0, y: 0, z: 0 }),
   rotation: () => ({ x: 0, y: 0, z: 0, w: 1 }),
   linvel: () => ({ x: 0, y: 0, z: 0 }),

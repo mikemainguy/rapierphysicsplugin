@@ -71,6 +71,7 @@ export function resetWorld(
     removeBody(ctx, id);
   }
   ctx.activeCollisionPairs.clear();
+  ctx.kinematicVelocities.clear();
 
   // Reload from descriptors
   loadState(ctx, bodies);

@@ -290,6 +290,16 @@ export class NetworkedRapierPlugin extends RapierPlugin {
     queryOps.setTargetTransform(this, body, position, rotation);
   }
 
+  setLinearDamping(body: PhysicsBody, damping: number, instanceIndex?: number): void {
+    super.setLinearDamping(body, damping, instanceIndex);
+    queryOps.setDamping(this, body, { linearDamping: damping });
+  }
+
+  setAngularDamping(body: PhysicsBody, damping: number, instanceIndex?: number): void {
+    super.setAngularDamping(body, damping, instanceIndex);
+    queryOps.setDamping(this, body, { angularDamping: damping });
+  }
+
   // --- Async server queries ---
 
   async shapeCastAsync(

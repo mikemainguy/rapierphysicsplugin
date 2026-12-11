@@ -7,19 +7,21 @@ import type {
   Mesh,
 } from '@babylonjs/core';
 import type { RapierPluginState } from './types.js';
-import { applyMassProperties } from '@rapierphysicsplugin/shared';
+import { applyMassProperties, changeBodyType, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING } from '@rapierphysicsplugin/shared';
 
 function createBodyDesc(state: RapierPluginState, motionType: PhysicsMotionType): RAPIER.RigidBodyDesc {
-  switch (motionType) {
-    case PhysicsMotionType.DYNAMIC:
-      return state.rapier.RigidBodyDesc.dynamic();
-    case PhysicsMotionType.STATIC:
-      return state.rapier.RigidBodyDesc.fixed();
-    case PhysicsMotionType.ANIMATED:
-      return state.rapier.RigidBodyDesc.kinematicPositionBased();
-    default:
-      return state.rapier.RigidBodyDesc.dynamic();
-  }
+  const desc = (() => {
+    switch (motionType) {
+      case PhysicsMotionType.STATIC:
+        return state.rapier.RigidBodyDesc.fixed();
+      case PhysicsMotionType.ANIMATED:
+        return state.rapier.RigidBodyDesc.kinematicPositionBased();
+      default:
+        return state.rapier.RigidBodyDesc.dynamic();
+    }
+  })();
+  // Havok's default; it only acts while the body is dynamic.
+  return desc.setAngularDamping(DEFAULT_ANGULAR_DAMPING);
 }
 
 /** Returns the instance RigidBody at index (defaulting to 0), or the single body if no instances. */
@@ -444,17 +446,9 @@ export function syncTransform(state: RapierPluginState, body: PhysicsBody, trans
 
 export function setMotionType(state: RapierPluginState, body: PhysicsBody, motionType: PhysicsMotionType, instanceIndex?: number): void {
   forEachRigidBody(state, body, instanceIndex, (rb) => {
-    switch (motionType) {
-      case PhysicsMotionType.DYNAMIC:
-        rb.setBodyType(state.rapier.RigidBodyType.Dynamic, true);
-        break;
-      case PhysicsMotionType.STATIC:
-        rb.setBodyType(state.rapier.RigidBodyType.Fixed, true);
-        break;
-      case PhysicsMotionType.ANIMATED:
-        rb.setBodyType(state.rapier.RigidBodyType.KinematicPositionBased, true);
-        break;
-    }
+    // A moving body keeps its velocity between DYNAMIC and ANIMATED, as in Havok.
+    const type = motionType === PhysicsMotionType.STATIC ? 'static' : motionType === PhysicsMotionType.ANIMATED ? 'kinematic' : 'dynamic';
+    changeBodyType(state.rapier, state.kinematicVelocities, rb, type);
   });
 }
 
@@ -487,28 +481,31 @@ export function getAngularDamping(state: RapierPluginState, body: PhysicsBody, i
 
 export function setLinearVelocity(state: RapierPluginState, body: PhysicsBody, linVel: Vector3, instanceIndex?: number): void {
   forEachRigidBody(state, body, instanceIndex, (rb) => {
-    rb.setLinvel(new state.rapier.Vector3(linVel.x, linVel.y, linVel.z), true);
+    // An ANIMATED body moves at this velocity until told otherwise (see shared/kinematics.ts).
+    if (rb.isKinematic()) setKinematicVelocity(state.kinematicVelocities, rb.handle, linVel, undefined);
+    else rb.setLinvel(new state.rapier.Vector3(linVel.x, linVel.y, linVel.z), true);
   });
 }
 
 export function getLinearVelocityToRef(state: RapierPluginState, body: PhysicsBody, linVel: Vector3, instanceIndex?: number): void {
   const rb = getInstanceRigidBody(state, body, instanceIndex);
   if (rb) {
-    const v = rb.linvel();
+    const v = state.kinematicVelocities.get(rb.handle)?.lin ?? rb.linvel();
     linVel.set(v.x, v.y, v.z);
   }
 }
 
 export function setAngularVelocity(state: RapierPluginState, body: PhysicsBody, angVel: Vector3, instanceIndex?: number): void {
   forEachRigidBody(state, body, instanceIndex, (rb) => {
-    rb.setAngvel(new state.rapier.Vector3(angVel.x, angVel.y, angVel.z), true);
+    if (rb.isKinematic()) setKinematicVelocity(state.kinematicVelocities, rb.handle, undefined, angVel);
+    else rb.setAngvel(new state.rapier.Vector3(angVel.x, angVel.y, angVel.z), true);
   });
 }
 
 export function getAngularVelocityToRef(state: RapierPluginState, body: PhysicsBody, angVel: Vector3, instanceIndex?: number): void {
   const rb = getInstanceRigidBody(state, body, instanceIndex);
   if (rb) {
-    const v = rb.angvel();
+    const v = state.kinematicVelocities.get(rb.handle)?.ang ?? rb.angvel();
     angVel.set(v.x, v.y, v.z);
   }
 }
@@ -565,6 +562,8 @@ export function getGravityFactor(state: RapierPluginState, body: PhysicsBody, in
 
 export function setTargetTransform(state: RapierPluginState, body: PhysicsBody, position: Vector3, rotation: Quaternion, instanceIndex?: number): void {
   forEachRigidBody(state, body, instanceIndex, (rb) => {
+    // The target replaces any velocity the body had; it stops when it gets there.
+    state.kinematicVelocities.delete(rb.handle);
     rb.setNextKinematicTranslation(new state.rapier.Vector3(position.x, position.y, position.z));
     rb.setNextKinematicRotation(new state.rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
   });

@@ -62,6 +62,7 @@ function angularResponse(body: PhysicsBody): number {
   const com = body.transformNode.getAbsolutePosition().add(body.getMassProperties().centerOfMass!);
   body.setLinearVelocity(Vector3.Zero());
   body.setAngularVelocity(Vector3.Zero());
+  body.setAngularDamping(0); // measure inertia alone, without the default angular damping
   body.applyImpulse(new Vector3(0, 1, 0), com.add(new Vector3(0.5, 0, 0)));
   step();
   return body.getAngularVelocity().z;

@@ -114,9 +114,9 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
   return {
     rapier: {
       RigidBodyDesc: {
-        dynamic: vi.fn(() => ({ setTranslation: vi.fn(), setRotation: vi.fn() })),
-        fixed: vi.fn(() => ({ setTranslation: vi.fn(), setRotation: vi.fn() })),
-        kinematicPositionBased: vi.fn(() => ({ setTranslation: vi.fn(), setRotation: vi.fn() })),
+        dynamic: vi.fn(() => { const d: any = { setTranslation: vi.fn(), setRotation: vi.fn() }; d.setAngularDamping = vi.fn(() => d); return d; }),
+        fixed: vi.fn(() => { const d: any = { setTranslation: vi.fn(), setRotation: vi.fn() }; d.setAngularDamping = vi.fn(() => d); return d; }),
+        kinematicPositionBased: vi.fn(() => { const d: any = { setTranslation: vi.fn(), setRotation: vi.fn() }; d.setAngularDamping = vi.fn(() => d); return d; }),
       },
       RigidBodyType: { Dynamic: 0, Fixed: 1, KinematicPositionBased: 2 },
       Vector3: MockVector3,
@@ -132,6 +132,7 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
     fluidRegions: new Map(),
     fluidBodies: new Map(),
     forcedBodies: new Set(),
+    kinematicVelocities: new Map(),
     colliderDensity: new Map(),
     userMassProps: new WeakMap(),
     massCache: new WeakMap(),

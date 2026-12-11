@@ -114,12 +114,12 @@ describe('Physics unit validation (1 unit = 1 m)', () => {
     });
 
     it('60 RPM → 1 full revolution per second (2π rad)', () => {
-      world.addBody(makeBox('spinner'));
+      world.addBody({ ...makeBox('spinner'), angularDamping: 0 });
       world.setBodyVelocity('spinner', { x: 0, y: 0, z: 0 }, { x: 0, y: rpmToRadS(60), z: 0 });
       stepSeconds(1);
 
       const state = world.getBodyState('spinner')!;
-      // Angular velocity should remain ~2π rad/s (no angular friction by default)
+      // With no angular damping the spin stays at 2π rad/s (the default 0.1 would slow it by about 10% a second)
       expect(state.angVel.y).toBeCloseTo(2 * Math.PI, 1);
     });
   });

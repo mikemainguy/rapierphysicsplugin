@@ -75,6 +75,7 @@ function makeNetworkedState(overrides: Partial<NetworkedPluginState> = {}): Netw
     fluidRegions: new Map(),
     fluidBodies: new Map(),
     forcedBodies: new Set(),
+    kinematicVelocities: new Map(),
     colliderDensity: new Map(),
     userMassProps: new WeakMap(),
     massCache: new WeakMap(),
@@ -241,7 +242,7 @@ describe('onSetShape', () => {
       type: PhysicsShapeType.SPHERE,
       options: { radius: 0.5 },
     });
-    state.bodyToRigidBody.set(body, { mass: () => 5 } as any);
+    state.bodyToRigidBody.set(body, { mass: () => 5, linearDamping: () => 0, angularDamping: () => 0.1 } as any);
     state.shapeMaterialMap.set(shape, { friction: 0.5, restitution: 0.3 });
 
     const sendMesh = vi.fn();
@@ -304,7 +305,7 @@ describe('onSetShape', () => {
       orientation: makeBjsQuaternion(),
     });
     state.shapeParamsCache.set(shape, { type: PhysicsShapeType.SPHERE, options: { radius: 1 } });
-    state.bodyToRigidBody.set(body, { mass: () => 1 } as any);
+    state.bodyToRigidBody.set(body, { mass: () => 1, linearDamping: () => 0, angularDamping: () => 0.1 } as any);
     state.shapeMaterialMap.set(shape, { friction: 0.5, restitution: 0 });
 
     onSetShape(state, body, shape, vi.fn());
@@ -440,7 +441,7 @@ describe('buildDescriptor', () => {
   it('should build a complete body descriptor', () => {
     const body = makeMockBody('desc-body');
     const shape = makeMockShape();
-    const rb = { mass: () => 5 } as any;
+    const rb = { mass: () => 5, linearDamping: () => 0, angularDamping: () => 0.1 } as any;
 
     state.bodyToRigidBody.set(body, rb);
     state.shapeMaterialMap.set(shape, { friction: 0.3, restitution: 0.7 });
@@ -483,7 +484,7 @@ describe('buildDescriptor', () => {
   it('should prefer mass override over rb.mass()', () => {
     const body = makeMockBody('override');
     const shape = makeMockShape();
-    state.bodyToRigidBody.set(body, { mass: () => 5 } as any);
+    state.bodyToRigidBody.set(body, { mass: () => 5, linearDamping: () => 0, angularDamping: () => 0.1 } as any);
     state.shapeMaterialMap.set(shape, { friction: 0.5, restitution: 0 });
     state.bodyMassOverride.set(body, { mass: 100 });
 
@@ -534,7 +535,7 @@ describe('buildDescriptor', () => {
   it('should set ownerId when metadata.owned is true', () => {
     const body = makeMockBody('owned', { owned: true });
     const shape = makeMockShape();
-    state.bodyToRigidBody.set(body, { mass: () => 1 } as any);
+    state.bodyToRigidBody.set(body, { mass: () => 1, linearDamping: () => 0, angularDamping: () => 0.1 } as any);
     state.shapeMaterialMap.set(shape, { friction: 0.5, restitution: 0 });
 
     const pending = {
@@ -552,7 +553,7 @@ describe('buildDescriptor', () => {
   it('should not set ownerId when metadata.owned is falsy', () => {
     const body = makeMockBody('not-owned');
     const shape = makeMockShape();
-    state.bodyToRigidBody.set(body, { mass: () => 1 } as any);
+    state.bodyToRigidBody.set(body, { mass: () => 1, linearDamping: () => 0, angularDamping: () => 0.1 } as any);
     state.shapeMaterialMap.set(shape, { friction: 0.5, restitution: 0 });
 
     const pending = {

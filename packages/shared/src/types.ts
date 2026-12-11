@@ -116,6 +116,10 @@ export interface BodyDescriptor {
   inertia?: Vec3;
   /** Overrides the orientation of the principal inertia axes. */
   inertiaOrientation?: Quat;
+  /** Linear damping, per second. Default 0. */
+  linearDamping?: number;
+  /** Angular damping, per second. Default 0.1, as in Babylon's Havok plugin. */
+  angularDamping?: number;
   restitution?: number;
   friction?: number;
   /** How friction combines with the other body's (CombineMode); default minimum. */
@@ -178,7 +182,8 @@ export type InputActionType =
   | 'setAngularVelocity'
   | 'applyTorque'
   | 'setPosition'
-  | 'setRotation';
+  | 'setRotation'
+  | 'setDamping';
 
 export interface InputAction {
   type: InputActionType;
@@ -193,6 +198,9 @@ export interface InputAction {
     position?: Vec3;
     rotation?: Quat;
     point?: Vec3;
+    /** setDamping: either or both. */
+    linearDamping?: number;
+    angularDamping?: number;
   };
 }
 

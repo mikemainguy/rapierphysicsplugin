@@ -18,6 +18,7 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import type { NetworkedPluginState, PendingBodyInfo, CachedShapeInfo } from './types.js';
 import { toMassOverride } from '../rapier/mass-ops.js';
+import { DEFAULT_ANGULAR_DAMPING } from '@rapierphysicsplugin/shared';
 import { motionTypeToWire } from './types.js';
 export function onInitBody(
   state: NetworkedPluginState,
@@ -221,6 +222,9 @@ export function buildDescriptor(
     centerOfMass: massOverride?.centerOfMass,
     inertia: massOverride?.inertia,
     inertiaOrientation: massOverride?.inertiaOrientation,
+    // Damping set before the body was sent; later changes go as setDamping inputs.
+    linearDamping: rb && rb.linearDamping() !== 0 ? rb.linearDamping() : undefined,
+    angularDamping: rb && Math.abs(rb.angularDamping() - DEFAULT_ANGULAR_DAMPING) > 1e-9 ? rb.angularDamping() : undefined,
     friction: material.friction,
     restitution: material.restitution,
     frictionCombine: material.frictionCombine,

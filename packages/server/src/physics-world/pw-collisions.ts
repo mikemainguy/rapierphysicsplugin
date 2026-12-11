@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import {
   contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText,
   combineModeMismatch, combineModeWarningText, DEFAULT_FRICTION_COMBINE, DEFAULT_RESTITUTION_COMBINE,
-  applyFluids, resetForces, stepJoints,
+  applyFluids, resetForces, stepJoints, stepKinematicVelocities,
 } from '@rapierphysicsplugin/shared';
 import type { FluidRegion, BodyFluidSettings } from '@rapierphysicsplugin/shared';
 import type { CollisionEventData } from '@rapierphysicsplugin/shared';
@@ -46,6 +46,7 @@ function stepFluids(ctx: PhysicsWorldContext): void {
 }
 
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
+  stepKinematicVelocities(ctx.world, ctx.kinematicVelocities);
   stepFluids(ctx);
   stepJoints(ctx.world);
   ctx.world.step(ctx.eventQueue);

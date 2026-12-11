@@ -6,7 +6,7 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
 import { createColliderDesc } from './pw-shape-utils.js';
-import { DEFAULT_CC_SNAP_DISTANCE, applyMassProperties, applyColliderMaterial } from '@rapierphysicsplugin/shared';
+import { DEFAULT_CC_SNAP_DISTANCE, applyMassProperties, applyColliderMaterial, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING } from '@rapierphysicsplugin/shared';
 
 export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): string {
   const { rapier, world } = ctx;
@@ -31,6 +31,9 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
 
   bodyDesc.setTranslation(position.x, position.y, position.z);
   bodyDesc.setRotation(new rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
+  // Havok's defaults unless the descriptor says otherwise.
+  bodyDesc.setLinearDamping(descriptor.linearDamping ?? 0);
+  bodyDesc.setAngularDamping(descriptor.angularDamping ?? DEFAULT_ANGULAR_DAMPING);
 
   const rigidBody = world.createRigidBody(bodyDesc);
   if (frictionCombine !== undefined || restitutionCombine !== undefined) {
@@ -171,10 +174,30 @@ export function setBodyVelocity(ctx: PhysicsWorldContext, id: string, linVel: Ve
   const body = ctx.bodyMap.get(id);
   if (!body) return;
 
+  // A kinematic body moves at this velocity until told otherwise (see shared/kinematics.ts).
+  if (body.isKinematic()) {
+    setKinematicVelocity(ctx.kinematicVelocities, body.handle, linVel, angVel);
+    return;
+  }
   body.setLinvel(new ctx.rapier.Vector3(linVel.x, linVel.y, linVel.z), true);
   if (angVel) {
     body.setAngvel(new ctx.rapier.Vector3(angVel.x, angVel.y, angVel.z), true);
   }
+}
+
+export function setBodyAngularVelocity(ctx: PhysicsWorldContext, id: string, angVel: Vec3): void {
+  const body = ctx.bodyMap.get(id);
+  if (!body) return;
+  if (body.isKinematic()) setKinematicVelocity(ctx.kinematicVelocities, body.handle, undefined, angVel);
+  else body.setAngvel(new ctx.rapier.Vector3(angVel.x, angVel.y, angVel.z), true);
+}
+
+export function setBodyDamping(ctx: PhysicsWorldContext, id: string, linearDamping?: number, angularDamping?: number): void {
+  const body = ctx.bodyMap.get(id);
+  if (!body) return;
+  const ok = (d: number | undefined): d is number => typeof d === 'number' && Number.isFinite(d) && d >= 0;
+  if (ok(linearDamping)) body.setLinearDamping(linearDamping);
+  if (ok(angularDamping)) body.setAngularDamping(angularDamping);
 }
 
 export function setBodyPosition(ctx: PhysicsWorldContext, id: string, position: Vec3): void {
@@ -183,6 +206,8 @@ export function setBodyPosition(ctx: PhysicsWorldContext, id: string, position: 
 
   const vec = new ctx.rapier.Vector3(position.x, position.y, position.z);
   if (body.isKinematic()) {
+    // A position replaces any velocity the body had.
+    ctx.kinematicVelocities.delete(body.handle);
     if (ctx.logger.isLevelEnabled('trace')) {
       const prev = body.translation();
       const ts = ctx.world.timestep;

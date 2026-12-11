@@ -79,6 +79,7 @@ describe('forces last one step (Babylon and Havok)', () => {
     fresh();
     plugin.setGravity(Vector3.Zero());
     const b = body('b', cube(1, 1), Vector3.Zero()); // 1 kg
+    b.setAngularDamping(0); // the default 0.1 would slow the spin over the second
     b.applyForce(new Vector3(60, 0, 0), b.getObjectCenterWorld());
     b.applyTorque(new Vector3(0, 6, 0));
     step(60);

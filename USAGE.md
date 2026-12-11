@@ -75,7 +75,17 @@ const agg = new PhysicsAggregate(box, PhysicsShapeType.BOX, {
 |------|-------------|----------|
 | Dynamic | `PhysicsMotionType.DYNAMIC` | Full physics simulation |
 | Static | `PhysicsMotionType.STATIC` | Immovable (mass = 0) |
-| Kinematic | `PhysicsMotionType.ANIMATED` | Position set directly, not affected by forces |
+| Kinematic | `PhysicsMotionType.ANIMATED` | Moved by you, not by forces: it follows its node, a target, or a velocity you set, and pushes dynamic bodies out of its way |
+
+**Moving an ANIMATED body.** As in Havok, an ANIMATED body given a velocity keeps moving at it, unaffected by gravity, damping, impulses or collisions, until you change it:
+
+```ts
+platform.setLinearVelocity(new Vector3(0, 1, 0));   // a lift rising at 1 m/s
+platform.setAngularVelocity(new Vector3(0, 2, 0));  // turning at 2 rad/s
+platform.setLinearVelocity(Vector3.Zero());         // stop
+```
+
+A body keeps its velocity when it changes between DYNAMIC and ANIMATED, and loses it when made STATIC. `setTargetTransform` moves the body to the target over the next step and leaves it there. (Havok leaves it with the velocity it used to get there, so it keeps flying on unless you call it every frame.) In networked mode the server moves the body.
 
 ### Forces and Impulses
 
@@ -102,9 +112,9 @@ body.setAngularVelocity(new Vector3(0, 3, 0));
 ### Body Properties
 
 ```ts
-// Damping (air resistance)
-plugin.setLinearDamping(body, 0.1);
-plugin.setAngularDamping(body, 0.1);
+// Damping, per second: how fast motion dies away on its own
+plugin.setLinearDamping(body, 0.1);   // default 0
+plugin.setAngularDamping(body, 0);    // default 0.1, as in Havok; 0 lets a body spin forever
 
 // Gravity factor (0 = no gravity, 2 = double gravity)
 plugin.setGravityFactor(body, 0.5);
@@ -117,6 +127,8 @@ plugin.setMassProperties(body, {
   inertiaOrientation: new Quaternion(0, 0, 0, 1),
 });
 ```
+
+Every body starts with angular damping 0.1, as in Babylon's Havok plugin, so a spinning body loses about 10% of its spin each second. Damping follows the body to the server in networked mode, whether set before or after the body is created. Rapier and Havok apply damping with slightly different formulas: they agree closely for small values (0.5 for one second: 2.43 against Havok's 2.42 from a speed of 4), and Rapier slows a little less at large ones.
 
 ### Body Ownership (Networked Only)
 
@@ -529,6 +541,7 @@ console.log(plugin.bytesSent, plugin.bytesReceived);
 | Solver | Iterative impulse solver | Superspiel/PGS solver |
 | CCD | Configurable per-body | Always enabled on dynamic bodies |
 | Joint friction | Native solver parameter | A zero-speed motor capped at the friction force; same braking force |
+| `setTargetTransform` | Body keeps the velocity that took it to the target | Body stops at the target |
 | Motor switched to NONE | Keeps spinning, friction ignored | Friction takes over |
 | Position motor on an angular axis | Does nothing | Turns to the target |
 | Spring and distance correction | Stiff | A spring held inside its minimum, or a distance joint started far from its length, moves back to it more slowly |

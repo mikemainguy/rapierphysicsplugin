@@ -45,7 +45,8 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import { DEFAULT_DENSITY, DEFAULT_MASS_RATIO_WARNING } from '@rapierphysicsplugin/shared';
 import type { FluidSettings, BodyFluidSettings } from '@rapierphysicsplugin/shared';
-import { resetForces, wakeDynamicBodies, stepJoints } from '@rapierphysicsplugin/shared';
+import { resetForces, wakeDynamicBodies, stepJoints, stepKinematicVelocities } from '@rapierphysicsplugin/shared';
+import type { KinematicVelocities } from '@rapierphysicsplugin/shared';
 import type { ManagedJoint } from '@rapierphysicsplugin/shared';
 import * as fluidOps from './fluid-ops.js';
 import type { FluidSettingsInput } from './fluid-ops.js';
@@ -103,6 +104,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public fluidRegions = new Map<PhysicsBody, FluidSettings>();
   public fluidBodies = new Map<PhysicsBody, BodyFluidSettings>();
   public forcedBodies = new Set<number>();
+  public kinematicVelocities: KinematicVelocities = new Map();
   public colliderDensity = new Map<number, number>();
   public userMassProps = new WeakMap<RAPIER.RigidBody, MassOverride>();
   public massCache = new WeakMap<RAPIER.RigidBody, { shape: MassProps; effective: MassProps }>();
@@ -176,6 +178,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
       if ((body as any).disablePreStep) continue;
       this.setPhysicsBodyTransformation(body, body.transformNode);
     }
+    stepKinematicVelocities(this.world, this.kinematicVelocities);
     fluidOps.stepFluids(this);
     stepJoints(this.world);
     this.world.step(this.eventQueue);
