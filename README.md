@@ -181,15 +181,18 @@ Runs all tests via [Vitest](https://vitest.dev/) across all packages (shared ser
 
 ## Demo Features
 
-- **Real-time physics** — server steps Rapier at 60Hz, broadcasts delta state at 20Hz
-- **Client interpolation** — Hermite spline interpolation at 60Hz render rate with velocity hints
-- **Spawn bodies** — add boxes, spheres, and capsules via the UI panel
-- **Apply impulses** — click any dynamic body to launch it upward
-- **Constraint demos** — ball-and-socket, hinge, rope, slider, lock, spring, and 6-DOF joints with debug visualization
+The demo starts by asking which engine to run: Rapier in the browser, Rapier on the server (networked), or Babylon's Havok for comparison. Every scene below runs on all three unless marked Rapier.
+
+- **Joints on the main ground** — a ball-and-socket pendulum, a hinged arm with a velocity motor and axis friction (Motor button), and a ball on a spring
+- **Constraint gallery** (Constraints button) — a labelled rig for every constraint type behind the main ground: ball and socket, a hinged door with ±60° stops, a slider that runs and turns on its rail, a prismatic lift on a position motor, a 2 m distance rod, a welded sign (lock), a spring free between 1 and 2 m, a 6-DOF puck that slides in a square and spins, and a sagging bridge of ball joints. Buttons turn the motors on and off, enable and disable every joint, let jointed bodies collide with each other (off by default, as in Havok), and kick everything (`packages/demo/src/scenes/constraint-gallery.ts`)
 - **Air & water** (Rapier) — a tank of water where oak, ice, foam, pine and a rubber capsule float at their true depths, steel sinks and a tilted plank rights itself; a tethered helium balloon (distance constraint); a feathers-vs-steel drop; a Wind button for wind and a current (`packages/demo/src/scenes/fluids.ts`)
-- **Collision events** — server-authoritative collision detection with client-side event counter
-- **Clock sync** — rolling RTT/offset estimation for accurate interpolation timing
-- **Debug overlay** — FPS, tick, RTT, clock offset, body counts, interpolation stats, bandwidth
+- **Character controller** (Rapier) — WASD, jump and autostep; networked, the server moves it and it pushes bodies
+- **Spawn bodies** — add boxes, spheres, capsules, cylinders and cones (convex hulls, as mesh instances) from the panel; right-click removes one
+- **Apply impulses** — click any dynamic body to launch it upward; Spin All twists every spawned body
+- **Queries** — Shape Cast sweeps a sphere down through the scene and highlights what it hits
+- **Collision events** — bodies flash when a collision starts; the overlay counts started and continued collisions
+- **Networked** — the server steps Rapier at 60 Hz and sends changed state at 20 Hz; clients interpolate with Hermite splines, keep a rolling RTT and clock-offset estimate, and the Start button resets the shared simulation
+- **Debug overlay** — FPS, tick, RTT, clock offset, body counts, interpolation stats, bandwidth; press I for Babylon's inspector
 
 Each demo scene is its own file in `packages/demo/src/scenes/`, listed in `scenes/index.ts`. A scene says which engine modes it runs in, whether it is always on or has an on/off button, any buttons of its own, and what Reset does to it; `scene-manager.ts` does the rest. Spawning, clicking, Shape Cast and Spin All are in `src/tools/`.
 
