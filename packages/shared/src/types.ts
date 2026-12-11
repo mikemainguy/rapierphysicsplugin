@@ -107,6 +107,12 @@ export interface BodyUpdates {
   isTrigger?: boolean;
   filterMembershipMask?: number;
   filterCollideMask?: number;
+  /**
+   * A new material, as Babylon's shape.material: friction and restitution keep
+   * their value when unset, and unset combine modes go back to the defaults
+   * (friction: minimum, restitution: maximum).
+   */
+  material?: { friction?: number; restitution?: number; frictionCombine?: number; restitutionCombine?: number };
 }
 
 export interface BodyDescriptor {

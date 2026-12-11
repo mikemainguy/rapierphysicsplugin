@@ -119,11 +119,17 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   return id;
 }
 
-/** Changes a body's trigger flag or filter masks. Returns false, doing nothing, if there is no such body. */
+/** Changes a body's trigger flag, filter masks or material. Returns false, doing nothing, if there is no such body. */
 export function updateBody(ctx: PhysicsWorldContext, id: string, updates: BodyUpdates): boolean {
   const colliders = ctx.colliderMap.get(id);
   if (!colliders) return false;
-  applyBodyUpdates(colliders, updates);
+  applyBodyUpdates(ctx.rapier, colliders, updates);
+  if (updates.material) {
+    // For the combine-mode warning, which compares the two bodies' modes.
+    const { frictionCombine, restitutionCombine } = updates.material;
+    if (frictionCombine !== undefined || restitutionCombine !== undefined) ctx.bodyCombineModes.set(id, { friction: frictionCombine, restitution: restitutionCombine });
+    else ctx.bodyCombineModes.delete(id);
+  }
   return true;
 }
 

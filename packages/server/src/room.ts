@@ -15,6 +15,7 @@ import type {
 import {
   validFluidSettings,
   validBodyUpdates,
+  descriptorWithUpdates,
   validBodyFluidSettings,
   BROADCAST_INTERVAL,
   MessageType,
@@ -174,7 +175,7 @@ export class Room {
   }
 
   /**
-   * Changes a body's trigger flag or collision filter masks, and tells every
+   * Changes a body's trigger flag, collision filter masks or material, and tells every
    * client but `exceptClientId` (the one that asked). Clients that join later
    * get the body as it is now. Throws a RangeError if the updates are not
    * valid; an unknown body is ignored.
@@ -184,7 +185,7 @@ export class Room {
     if (!this.physicsWorld.updateBody(bodyId, valid)) return;
     const stored = this.activeBodies.get(bodyId);
     // A copy: the descriptor may also be one of the room's initial bodies, which a restart goes back to.
-    if (stored) this.activeBodies.set(bodyId, { ...stored, ...valid });
+    if (stored) this.activeBodies.set(bodyId, descriptorWithUpdates(stored, valid));
     const message = encodeMessage({ type: MessageType.UPDATE_BODY, bodyId, updates: valid });
     for (const [clientId, client] of this.clients) {
       if (clientId !== exceptClientId) client.send(message);

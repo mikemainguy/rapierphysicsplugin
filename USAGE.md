@@ -186,7 +186,7 @@ plugin.setShapeFilterCollideMask(shape, 0x0002);      // What groups this shape 
 
 **Use bits 0–15.** Rapier has 16 collision groups where Babylon and Havok have 32, so only the low 16 bits of a mask are used. Within those, filtering matches Havok, for shapes and for raycast `membership` and `collideWith`. A mask that relies on a higher bit is not honoured: a shape whose only group is 20 collides with nothing and falls through the floor, and a ray looking for group 20 finds nothing. The plugin logs one console warning the first time it sees such a mask; pass `filterMaskWarning: false` to `createPhysicsPlugin` or `RapierPlugin` to turn it off. Masks with every high bit set, such as `0xFFFFFFFF` or `~(1 << 3)`, are fine and don't warn.
 
-In networked mode masks and `isTrigger` go to the server, which simulates with them, and on to the other clients. That holds whether they are set as the body is made or changed later, from any client. The masks belong to the body's shape; a container's parts all take the container's masks. A server older than 1.0.24 ignores both the masks and later changes.
+In networked mode masks, `isTrigger` and the material go to the server, which simulates with them, and on to the other clients. That holds whether they are set as the body is made or changed later, from any client. They belong to the body's shape; a container's parts all take the container's. A server older than 1.0.24 ignores the masks and any later change.
 
 ### Triggers (Sensor Shapes)
 

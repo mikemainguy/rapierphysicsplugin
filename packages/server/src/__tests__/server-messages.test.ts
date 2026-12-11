@@ -362,6 +362,48 @@ describe('PhysicsServer message handling', () => {
         expect(collider('b1')).toEqual({ sensor: false, membership: 0xFFFF, collide: 0xFFFF });
       });
 
+      it('a material update changes friction, restitution and combine rules, and late joiners get the body with it', async () => {
+        const { a, b } = await twoInRoom();
+        const material = (id: string) => {
+          const world = server.getRoomManager().getRoom('room')!.physicsWorld as unknown as { ctx: { colliderMap: Map<string, RAPIER.Collider[]> } };
+          const c = world.ctx.colliderMap.get(id)![0];
+          return [c.friction(), c.restitution(), c.frictionCombineRule(), c.restitutionCombineRule()].map((n) => Math.round(n * 1000) / 1000);
+        };
+        const Rule = RAPIER.CoefficientCombineRule;
+        a.send({ type: MessageType.ADD_BODY, body: box('b1', { friction: 0.2, restitution: 0.1, frictionCombine: 2 }) });
+        await b.waitFor(MessageType.ADD_BODY);
+        expect(material('b1')).toEqual([0.2, 0.1, Rule.Max, Rule.Max]);
+
+        // No combine modes: back to the defaults. No restitution: it keeps its value.
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates: { material: { friction: 0.7 } } });
+        await b.waitFor(MessageType.UPDATE_BODY);
+        expect(material('b1')).toEqual([0.7, 0.1, Rule.Min, Rule.Max]);
+        const late = await client();
+        late.send({ type: MessageType.JOIN_ROOM, roomId: 'room' });
+        const joined = await late.waitFor<{ bodies?: BodyDescriptor[] } & ServerMessage>(MessageType.ROOM_JOINED);
+        expect(joined.bodies).toEqual([box('b1', { friction: 0.7, restitution: 0.1 })]); // frictionCombine is gone
+
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates: { material: { restitution: 0.5, restitutionCombine: 4 } } });
+        await late.waitFor(MessageType.UPDATE_BODY);
+        expect(material('b1')).toEqual([0.7, 0.5, Rule.Min, Rule.Multiply]);
+      });
+
+      it.each([
+        ['negative friction', { material: { friction: -1 } }, /material.friction must be a number, 0 or more/],
+        ['restitution that is not a number', { material: { restitution: 'high' } }, /material.restitution/],
+        ['a combine mode out of range', { material: { frictionCombine: 9 } }, /material.frictionCombine must be a combine mode/],
+        ['a material that is not an object', { material: 3 }, /material must be an object/],
+      ])('%s is refused with an error to the sender', async (_label, updates, message) => {
+        const { a, b } = await twoInRoom();
+        a.send({ type: MessageType.ADD_BODY, body: box('b1') });
+        await b.waitFor(MessageType.ADD_BODY);
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates } as unknown as ClientMessage);
+        const err = await a.waitFor<{ message: string } & ServerMessage>(MessageType.ERROR);
+        expect(err.message).toMatch(message);
+        await b.settle();
+        expect(b.count(MessageType.UPDATE_BODY)).toBe(0);
+      });
+
       it('an update for a body the room does not have is ignored: no error, nothing passed on', async () => {
         const { a, b } = await twoInRoom();
         a.send({ type: MessageType.UPDATE_BODY, bodyId: 'gone', updates: { isTrigger: true } });

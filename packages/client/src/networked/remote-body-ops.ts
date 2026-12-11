@@ -41,7 +41,9 @@ export function createRemoteBody(state: NetworkedPluginState, descriptor: BodyDe
 
       const shape = createShapeFromDescriptor(state, descriptor, mesh);
       if (shape) {
-        applyBodyUpdatesToShape(shape, descriptor);
+        const { friction, restitution, frictionCombine, restitutionCombine } = descriptor;
+        const hasMaterial = [friction, restitution, frictionCombine, restitutionCombine].some((v) => v !== undefined);
+        applyBodyUpdatesToShape(shape, { ...descriptor, material: hasMaterial ? { friction, restitution, frictionCombine, restitutionCombine } : undefined });
         body.shape = shape;
       }
 
@@ -60,6 +62,7 @@ function applyBodyUpdatesToShape(shape: PhysicsShape, updates: BodyUpdates): voi
   if (updates.isTrigger !== undefined) shape.isTrigger = updates.isTrigger;
   if (updates.filterMembershipMask !== undefined) shape.filterMembershipMask = updates.filterMembershipMask;
   if (updates.filterCollideMask !== undefined) shape.filterCollideMask = updates.filterCollideMask;
+  if (updates.material) shape.material = { ...updates.material };
 }
 
 /** Another client changed a body's trigger flag or filter masks: the local copy follows, and nothing is sent back. */

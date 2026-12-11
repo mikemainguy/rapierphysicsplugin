@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { packGroups, groupsInteract, validBodyUpdates, applyBodyUpdates } from '../collision-groups.js';
+import { packGroups, groupsInteract, validBodyUpdates, applyBodyUpdates, descriptorWithUpdates } from '../collision-groups.js';
 
 beforeAll(async () => {
   await RAPIER.init();
@@ -27,6 +27,7 @@ describe('validBodyUpdates', () => {
   it('keeps the three known fields and drops anything else', () => {
     expect(validBodyUpdates({ isTrigger: false, filterMembershipMask: 4, filterCollideMask: -1, id: 'x' })).toEqual({ isTrigger: false, filterMembershipMask: 4, filterCollideMask: -1 });
     expect(validBodyUpdates({})).toEqual({});
+    expect(validBodyUpdates({ material: { friction: 0, restitutionCombine: 4, colour: 'red' } })).toEqual({ material: { friction: 0, restitutionCombine: 4 } });
   });
 
   it.each([
@@ -35,6 +36,23 @@ describe('validBodyUpdates', () => {
   ])('refuses %j', (updates, message) => {
     expect(() => validBodyUpdates(updates)).toThrow(RangeError);
     expect(() => validBodyUpdates(updates)).toThrow(message);
+  });
+});
+
+describe('descriptorWithUpdates', () => {
+  const base = { id: 'b', shape: { type: 'sphere' as const, params: { radius: 1 } }, motionType: 'static' as const, position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, friction: 0.2, restitution: 0.1, frictionCombine: 2, restitutionCombine: 3 };
+
+  it('returns a new descriptor and leaves the old one alone', () => {
+    const next = descriptorWithUpdates(base, { isTrigger: true, filterCollideMask: 4 });
+    expect(next).toEqual({ ...base, isTrigger: true, filterCollideMask: 4 });
+    expect(base).not.toHaveProperty('isTrigger');
+    expect('material' in next).toBe(false);
+  });
+
+  it('a material replaces the values it names, keeps the others, and drops combine modes it does not name', () => {
+    expect(descriptorWithUpdates(base, { material: { friction: 0.9 } })).toEqual({ ...base, friction: 0.9, frictionCombine: undefined, restitutionCombine: undefined });
+    expect(descriptorWithUpdates(base, { material: { restitution: 0.5, restitutionCombine: 4 } })).toMatchObject({ friction: 0.2, restitution: 0.5, restitutionCombine: 4 });
+    expect(descriptorWithUpdates(base, { material: { friction: 0.9 } })).not.toHaveProperty('frictionCombine');
   });
 });
 
@@ -52,14 +70,14 @@ describe('applyBodyUpdates', () => {
 
   it('changes only what the update names: one mask keeps the other, and a trigger change keeps both', () => {
     const w = setup();
-    applyBodyUpdates([w.floor], { filterMembershipMask: 0b100 });
+    applyBodyUpdates(RAPIER, [w.floor], { filterMembershipMask: 0b100 });
     expect(w.groups(w.floor)).toEqual([0b100, 0xFFFF]);
-    applyBodyUpdates([w.floor], { filterCollideMask: 0x10003 });
+    applyBodyUpdates(RAPIER, [w.floor], { filterCollideMask: 0x10003 });
     expect(w.groups(w.floor)).toEqual([0b100, 0b11]);
-    applyBodyUpdates([w.floor], { isTrigger: true });
+    applyBodyUpdates(RAPIER, [w.floor], { isTrigger: true });
     expect(w.floor.isSensor()).toBe(true);
     expect(w.groups(w.floor)).toEqual([0b100, 0b11]);
-    applyBodyUpdates([w.floor], { filterMembershipMask: 0b1 });
+    applyBodyUpdates(RAPIER, [w.floor], { filterMembershipMask: 0b1 });
     expect(w.floor.isSensor()).toBe(true);
     expect(w.groups(w.ball)).toEqual([0xFFFF, 0xFFFF]); // not in the list: untouched
   });
@@ -71,7 +89,7 @@ describe('applyBodyUpdates', () => {
     const w = setup();
     w.settle();
     expect(w.ballBody.isSleeping()).toBe(true);
-    applyBodyUpdates([w.floor], updates);
+    applyBodyUpdates(RAPIER, [w.floor], updates);
     for (let i = 0; i < 60; i++) w.world.step();
     expect(w.ballBody.translation().y).toBeLessThan(-1);
   });

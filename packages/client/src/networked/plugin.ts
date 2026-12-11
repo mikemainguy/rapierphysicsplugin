@@ -5,6 +5,7 @@ import type {
   PhysicsShape,
   PhysicsShapeParameters,
   PhysicsMassProperties,
+  PhysicsMaterial,
   PhysicsConstraint,
   PhysicsConstraintAxisLimitMode,
   PhysicsConstraintMotorType,
@@ -144,11 +145,17 @@ export class NetworkedRapierPlugin extends RapierPlugin {
     bodyOps.onSetShape(this, body, shape, (b, id) => this.sendMeshBinaryForBody(b, id));
   }
 
-  // --- Triggers and filter masks: the server simulates, so changes go to it ---
+  // --- Triggers, filter masks and materials: the server simulates, so changes go to it ---
 
   setTrigger(shape: PhysicsShape, isTrigger: boolean): void {
     super.setTrigger(shape, isTrigger);
     bodyOps.sendBodyUpdate(this, shape, { isTrigger });
+  }
+
+  setMaterial(shape: PhysicsShape, material: PhysicsMaterial): void {
+    super.setMaterial(shape, material);
+    const { friction, restitution, frictionCombine, restitutionCombine } = material;
+    bodyOps.sendBodyUpdate(this, shape, { material: { friction, restitution, frictionCombine: frictionCombine as number | undefined, restitutionCombine: restitutionCombine as number | undefined } });
   }
 
   setShapeFilterMembershipMask(shape: PhysicsShape, membershipMask: number): void {
