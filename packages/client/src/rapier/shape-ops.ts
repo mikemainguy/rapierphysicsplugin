@@ -17,6 +17,7 @@ import { refreshMass } from './mass-ops.js';
 import { applyColliderMaterial, colliderDescFromDescriptor } from '@rapierphysicsplugin/shared';
 import { resolveShape, composePose, rotateVec } from './shape-resolve.js';
 import { geometryFromShape } from './geometry-ops.js';
+import { packGroups, warnIfHighBits } from './filter-masks.js';
 
 export function initShape(state: RapierPluginState, shape: PhysicsShape, type: PhysicsShapeType, options: PhysicsShapeParameters): void {
   let colliderDesc: RAPIER.ColliderDesc | null = null;
@@ -176,6 +177,7 @@ export function setTrigger(state: RapierPluginState, shape: PhysicsShape, isTrig
 }
 
 export function setShapeFilterMembershipMask(state: RapierPluginState, shape: PhysicsShape, membershipMask: number): void {
+  warnIfHighBits(state, membershipMask, 'Shape membership mask');
   state.shapeFilterMembership.set(shape, membershipMask);
   applyCollisionGroups(state, shape);
 }
@@ -185,6 +187,7 @@ export function getShapeFilterMembershipMask(state: RapierPluginState, shape: Ph
 }
 
 export function setShapeFilterCollideMask(state: RapierPluginState, shape: PhysicsShape, collideMask: number): void {
+  warnIfHighBits(state, collideMask, 'Shape collide mask');
   state.shapeFilterCollide.set(shape, collideMask);
   applyCollisionGroups(state, shape);
 }
@@ -303,9 +306,7 @@ function getCollidersForShape(state: RapierPluginState, shape: PhysicsShape): RA
 }
 
 function applyCollisionGroups(state: RapierPluginState, shape: PhysicsShape): void {
-  const membership = state.shapeFilterMembership.get(shape) ?? 0xFFFF;
-  const collide = state.shapeFilterCollide.get(shape) ?? 0xFFFF;
-  const groups = ((membership & 0xFFFF) << 16) | (collide & 0xFFFF);
+  const groups = packGroups(state.shapeFilterMembership.get(shape), state.shapeFilterCollide.get(shape));
   for (const collider of getCollidersForShape(state, shape)) {
     collider.setCollisionGroups(groups);
   }
@@ -317,10 +318,7 @@ function applyShapePropertiesToCollider(state: RapierPluginState, collider: RAPI
   // Applied to the collider by refreshMass, together with any mass override.
   state.colliderDensity.set(collider.handle, state.shapeDensityMap.get(shape) ?? state.defaultDensity);
   if (state.triggerShapes.has(shape)) collider.setSensor(true);
-  const membership = state.shapeFilterMembership.get(shape) ?? 0xFFFF;
-  const collide = state.shapeFilterCollide.get(shape) ?? 0xFFFF;
-  const groups = ((membership & 0xFFFF) << 16) | (collide & 0xFFFF);
-  collider.setCollisionGroups(groups);
+  collider.setCollisionGroups(packGroups(state.shapeFilterMembership.get(shape), state.shapeFilterCollide.get(shape)));
   collider.setActiveEvents(state.rapier.ActiveEvents.COLLISION_EVENTS);
 }
 

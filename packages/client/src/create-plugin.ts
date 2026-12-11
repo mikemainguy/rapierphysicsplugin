@@ -28,6 +28,11 @@ export interface RapierPhysicsConfig {
    */
   materialWarnings?: boolean;
   /**
+   * Warn once when a collision filter mask uses groups 16–31, which Rapier
+   * doesn't have (default true).
+   */
+  filterMaskWarning?: boolean;
+  /**
    * The fluid around everything, e.g. { density: Density.AIR, velocity: wind }.
    * Default: none (a vacuum). In networked mode it is sent to the room's server.
    */
@@ -65,7 +70,7 @@ export async function createPhysicsPlugin(
     return { plugin: result.plugin, snapshot: result.snapshot };
   }
 
-  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity, massRatioWarning: config?.massRatioWarning, materialWarnings: config?.materialWarnings, fluidMedium: config?.fluidMedium });
+  const plugin = new RapierPlugin(RAPIER, gravity, { defaultDensity: config?.defaultDensity, massRatioWarning: config?.massRatioWarning, materialWarnings: config?.materialWarnings, filterMaskWarning: config?.filterMaskWarning, fluidMedium: config?.fluidMedium });
   scene.enablePhysics(gravity, plugin);
   return { plugin };
 }

@@ -82,6 +82,12 @@ export interface RapierPluginOptions {
    * Default true.
    */
   materialWarnings?: boolean;
+  /**
+   * Log one console warning when a collision filter mask uses groups 16–31.
+   * Rapier has 16 groups where Babylon and Havok have 32, so those bits are
+   * ignored. Default true.
+   */
+  filterMaskWarning?: boolean;
   /** The fluid around everything, e.g. { density: Density.AIR }; see setFluidMedium. Default: none (a vacuum). */
   fluidMedium?: FluidSettingsInput;
 }
@@ -100,6 +106,8 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public materialWarnings: boolean;
   public combineModeWarned = false;
   public staticFrictionWarned = false;
+  public filterMaskWarning: boolean;
+  public filterMaskWarned = false;
   public fluidMedium: FluidSettings | null = null;
   public fluidRegions = new Map<PhysicsBody, FluidSettings>();
   public fluidBodies = new Map<PhysicsBody, BodyFluidSettings>();
@@ -148,6 +156,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
     this.defaultDensity = options.defaultDensity ?? DEFAULT_DENSITY;
     this.massRatioWarning = options.massRatioWarning ?? DEFAULT_MASS_RATIO_WARNING;
     this.materialWarnings = options.materialWarnings ?? true;
+    this.filterMaskWarning = options.filterMaskWarning ?? true;
     if (options.fluidMedium) this.fluidMedium = fluidOps.toFluidSettings(options.fluidMedium);
     const g = gravity ?? new Vector3(0, -9.81, 0);
     this.world = new rapier.World(new rapier.Vector3(g.x, g.y, g.z));

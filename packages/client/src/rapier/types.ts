@@ -61,6 +61,9 @@ export interface RapierPluginState {
   materialWarnings: boolean;
   combineModeWarned: boolean;
   staticFrictionWarned: boolean;
+  /** Warn once when a filter mask uses groups 16–31, which Rapier doesn't have. */
+  filterMaskWarning: boolean;
+  filterMaskWarned: boolean;
   /** The fluid around everything (air), or null for a vacuum. */
   fluidMedium: import('@rapierphysicsplugin/shared').FluidSettings | null;
   /** Trigger bodies that hold a fluid (water). */

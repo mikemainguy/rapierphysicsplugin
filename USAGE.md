@@ -184,6 +184,10 @@ plugin.setShapeFilterMembershipMask(shape, 0x0001);  // What group this shape be
 plugin.setShapeFilterCollideMask(shape, 0x0002);      // What groups this shape collides with
 ```
 
+**Use bits 0–15.** Rapier has 16 collision groups where Babylon and Havok have 32, so only the low 16 bits of a mask are used. Within those, filtering matches Havok, for shapes and for raycast `membership` and `collideWith`. A mask that relies on a higher bit is not honoured: a shape whose only group is 20 collides with nothing and falls through the floor, and a ray looking for group 20 finds nothing. The plugin logs one console warning the first time it sees such a mask; pass `filterMaskWarning: false` to `createPhysicsPlugin` or `RapierPlugin` to turn it off. Masks with every high bit set, such as `0xFFFFFFFF` or `~(1 << 3)`, are fine and don't warn.
+
+In networked mode masks apply to the local world only: they are not sent to the server yet.
+
 ### Triggers (Sensor Shapes)
 
 ```ts

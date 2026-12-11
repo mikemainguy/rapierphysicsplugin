@@ -16,6 +16,7 @@ import {
 import type { RapierPluginState } from './types.js';
 import { instanceIndexOf } from './body-ops.js';
 import { multiplyQuat } from './shape-resolve.js';
+import { groupsInteract, packGroups, warnIfHighBits } from './filter-masks.js';
 
 function findBodyForColliderHandle(state: RapierPluginState, handle: number): { body: PhysicsBody; shape: PhysicsShape } | null {
   const body = state.colliderHandleToBody.get(handle);
@@ -53,9 +54,9 @@ export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, re
     filterFlags = state.rapier.QueryFilterFlags.EXCLUDE_SENSORS;
   }
   if (query && (query.membership !== undefined || query.collideWith !== undefined)) {
-    const membership = query.membership ?? 0xFFFF;
-    const collideWith = query.collideWith ?? 0xFFFF;
-    filterGroups = ((membership & 0xFFFF) << 16) | (collideWith & 0xFFFF);
+    warnIfHighBits(state, query.membership, 'Raycast membership mask');
+    warnIfHighBits(state, query.collideWith, 'Raycast collideWith mask');
+    filterGroups = packGroups(query.membership, query.collideWith);
   }
   const ignoreBody = query?.ignoreBody;
   const predicate = ignoreBody
@@ -115,11 +116,6 @@ export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, re
       r.bodyIndex = instanceIndexOf(state, info.body, hit.collider);
     }
   }
-}
-
-/** Rapier's test for two packed interaction groups (memberships in the high 16 bits, filter in the low). */
-function groupsInteract(a: number, b: number): boolean {
-  return ((a >>> 16) & b & 0xffff) !== 0 && ((b >>> 16) & a & 0xffff) !== 0;
 }
 
 /**

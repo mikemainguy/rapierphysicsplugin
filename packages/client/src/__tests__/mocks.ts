@@ -191,6 +191,8 @@ export function makeRapierState(overrides: Partial<RapierPluginState> = {}): Rap
     materialWarnings: false,
     combineModeWarned: false,
     staticFrictionWarned: false,
+    filterMaskWarning: false,
+    filterMaskWarned: false,
     fluidMedium: null,
     fluidRegions: new Map(),
     fluidBodies: new Map(),

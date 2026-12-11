@@ -39,6 +39,10 @@ A server `shapeCast` that hit a body added since the last step returned the quer
 
 Binary messages carry a string's length in one byte. A body id or hash over 255 bytes wrapped that byte, and everything after it in the message was misread. Every encoder now refuses one with an error that names the size and the limit (see Upgrading).
 
+### A warning for filter masks Rapier can't honour
+
+Rapier has 16 collision groups where Babylon and Havok have 32, so bits 16–31 of a filter mask have always been ignored, silently. A shape whose only group was above 15 collided with nothing and fell through the floor. The plugin now logs one console warning the first time a shape mask or a raycast mask relies on such a bit, naming the mask. Pass `filterMaskWarning: false` to turn it off. Masks within bits 0–15 match Havok, and masks with every high bit set (`0xFFFFFFFF`, `~(1 << 3)`) are unaffected.
+
 ### Smaller packages
 
 Each package used to ship its TypeScript sources, its compiled tests, and build output left behind by source files that no longer exist. Now only the current build is published:
@@ -80,7 +84,7 @@ Reference numbers, the same on Havok and here: for a 2 m cube at the origin, a b
 
 ## Testing
 
-- 1043 tests (was 1012). New real-engine suites cover local and server queries against Havok's numbers, raycasts at just-added bodies, and the id limit against a real server.
+- 1073 tests (was 1012). New real-engine suites cover local and server queries against Havok's numbers, raycasts at just-added bodies, and the id limit against a real server.
 - The exact bytes of every asset message are recorded, so the wire format cannot change by accident.
 - The mock-based client suites share one set of fixtures.
 - The package smoke test now also checks that only the build is published, that no published module is left over from a deleted source file, and that published files import only published files.
