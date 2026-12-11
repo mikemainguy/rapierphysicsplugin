@@ -19,6 +19,11 @@
   "bin": {
     "rapierphysicsplugin": "./dist/index.js"
   },
+  "files": [
+    "dist",
+    "!dist/**/__tests__",
+    "!dist/**/*.test.*"
+  ],
   "bugs": {
     "url": "https://github.com/mikemainguy/rapierphysicsplugin/issues"
   },

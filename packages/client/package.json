@@ -4,6 +4,11 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/__tests__",
+    "!dist/**/*.test.*"
+  ],
   "description": "Client plugin for babylonjs to use server authoritive multiuser rapier physics",
   "keywords": [
     "babylonjs",

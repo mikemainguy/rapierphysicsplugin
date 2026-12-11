@@ -7,6 +7,11 @@
   "bin": {
     "rapierphysicsplugin-server": "./dist/bin.js"
   },
+  "files": [
+    "dist",
+    "!dist/**/__tests__",
+    "!dist/**/*.test.*"
+  ],
   "description": "Server code to run rapier simulation on authoritive server and keep clients synced",
   "keywords": [
     "babylonjs",

@@ -1,7 +1,7 @@
 /**
  * Smoke test of what gets published: for each public package, the files
- * `yarn npm publish` would ship (publish:all) include its entry points, the built entry loads in plain Node
- * with the documented exports, and the two commands run. Needs `yarn build`.
+ * `yarn npm publish` would ship (publish:all) include its entry points and nothing but the build, the built
+ * entry loads in plain Node with the documented exports, and the two commands run. Needs `yarn build`.
  */
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -58,9 +58,8 @@ describe('published packages', () => {
     }
   });
 
-  it.each(PUBLIC)('%s: the files Yarn would publish include its entry points', (p) => {
-    const m = manifest(p);
-    // The same packing as publish:all (yarn npm publish); npm's own rules differ and are not used.
+  /** The files `yarn npm publish` would ship (publish:all); npm's own rules differ and are not used. */
+  function packed(p: PackageName): Set<string> {
     const out = execFileSync('yarn', ['pack', '--dry-run', '--json'], { cwd: dir(p), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const files = new Set<string>();
     for (const line of out.split('\n')) {
@@ -68,6 +67,12 @@ describe('published packages', () => {
       const entry = JSON.parse(line) as { location?: string };
       if (entry.location) files.add(entry.location);
     }
+    return files;
+  }
+
+  it.each(PUBLIC)('%s: the files Yarn would publish include its entry points', (p) => {
+    const m = manifest(p);
+    const files = packed(p);
     const needed = [m.main, m.types, ...Object.values(m.bin ?? {})].filter((f): f is string => !!f).map(clean);
     expect(needed.length).toBeGreaterThan(0);
     for (const f of needed) expect(files.has(f), `${m.name} is missing ${f} (run yarn build)`).toBe(true);
@@ -75,6 +80,49 @@ describe('published packages', () => {
       expect(readFileSync(join(dir(p), clean(bin)), 'utf8').startsWith('#!/usr/bin/env node'), `${bin} needs a shebang`).toBe(true);
     }
   }, 30000);
+
+  it.each(PUBLIC)('%s: only the build is published: no sources, tests or build settings', (p) => {
+    const files = [...packed(p)];
+    const outsideBuild = files.filter((f) => !f.startsWith('dist/') && !/^(package\.json|README\.md|LICEN[CS]E(\..*)?)$/.test(f));
+    expect(outsideBuild, 'files outside dist').toEqual([]);
+    expect(files.filter((f) => /(^|\/)__tests__\/|\.test\./.test(f)), 'test files').toEqual([]);
+  }, 30000);
+
+  it.each(PUBLIC)('%s: every published module still has a source file', (p) => {
+    // tsc never deletes: a module removed from src stays in dist, and would be published, until a clean build.
+    const stale = [...packed(p)]
+      .filter((f) => f.startsWith('dist/') && f.endsWith('.js'))
+      .filter((f) => !existsSync(join(dir(p), 'src', f.slice('dist/'.length).replace(/\.js$/, '.ts'))));
+    expect(stale, 'left over from deleted sources: run `yarn clean:build && yarn build`').toEqual([]);
+  }, 30000);
+
+  it.each(PUBLIC)('%s: published files import only published files', (p) => {
+    // Leaving tests out must not leave a hole: every relative import has to land on a file that ships.
+    const files = packed(p);
+    const missing: string[] = [];
+    for (const file of files) {
+      const types = file.endsWith('.d.ts');
+      if (!types && !file.endsWith('.js')) continue;
+      const text = readFileSync(join(dir(p), file), 'utf8');
+      for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+        const target = join(dirname(file), types ? spec.replace(/\.js$/, '.d.ts') : spec);
+        if (!files.has(target)) missing.push(`${file} → ${spec}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  }, 30000);
+
+  it('both publish commands rebuild from nothing, so nothing stale is published', () => {
+    const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts as Record<string, string>;
+    // The four published packages; the demo's dist is the hosted site and is left alone.
+    expect(scripts['clean:build']).toBe('rm -rf ' + PUBLIC.map((p) => `packages/${p}/dist`).join(' ') + ' packages/*/*.tsbuildinfo');
+    for (const name of ['publish:all', 'publish:next']) {
+      expect(scripts[name], name).toMatch(/&& yarn clean:build && yarn build && .*npm publish/);
+    }
+    // A test may import a package that the package under test only needs for testing (the client's
+    // tests start a real server), so that package has to be built first.
+    expect(scripts.build).toContain('--topological-dev');
+  });
 
   it('shared exports what the other packages and users rely on', () => {
     const names = exportsOf('shared');
