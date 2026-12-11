@@ -5,13 +5,72 @@ import { loadRapier, detectSIMDSupport, ComputeBackend } from '@rapierphysicsplu
 import { GRAVITY } from './context.js';
 import type { DemoContext, EngineMode } from './context.js';
 
-/** Waits for the engine picked on the start screen. */
-export function waitForEngineSelection(): Promise<EngineMode> {
+/** What the start screen chose: the engine and, for networked mode, where to connect. */
+export interface EngineSelection {
+  mode: EngineMode;
+  serverUrl: string;
+  roomId: string;
+}
+
+const DEFAULT_SERVER = 'ws://localhost:8080';
+const DEFAULT_ROOM = 'demo';
+const STORAGE_KEY = 'rapierDemo.server';
+
+/** Why a server URL won't work from this page, or '' if it looks fine. */
+export function serverUrlProblem(url: string, pageProtocol: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return 'Enter a full URL, such as wss://physics.example.com';
+  }
+  if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') return 'The URL must start with ws:// or wss://';
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+  if (pageProtocol === 'https:' && parsed.protocol === 'ws:' && !local) {
+    return 'This page is served over https, so browsers only allow wss:// servers (ws:// works for localhost only).';
+  }
+  return '';
+}
+
+/**
+ * Waits for the engine picked on the start screen. The server and room come
+ * from ?server= and ?room= if given, else from the last visit, else localhost.
+ */
+export function waitForEngineSelection(): Promise<EngineSelection> {
+  const params = new URLSearchParams(window.location.search);
+  let saved: { serverUrl?: string; roomId?: string } = {};
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}'); } catch { /* private mode or bad JSON */ }
+
+  const serverInput = document.getElementById('serverUrl') as HTMLInputElement;
+  const roomInput = document.getElementById('roomId') as HTMLInputElement;
+  const options = document.getElementById('serverOptions')!;
+  const hint = document.getElementById('serverHint')!;
+  const launch = document.getElementById('launchButton') as HTMLButtonElement;
+  serverInput.value = params.get('server') ?? saved.serverUrl ?? DEFAULT_SERVER;
+  roomInput.value = params.get('room') ?? saved.roomId ?? DEFAULT_ROOM;
+
+  const selectedMode = () => (document.querySelector('input[name="engine"]:checked') as HTMLInputElement).value as EngineMode;
+  if (params.get('server')) (document.querySelector('input[value="rapier-networked"]') as HTMLInputElement).checked = true;
+  const refresh = () => {
+    const networked = selectedMode() === 'rapier-networked';
+    options.classList.toggle('shown', networked);
+    const problem = networked ? serverUrlProblem(serverInput.value.trim(), window.location.protocol) : '';
+    hint.textContent = problem;
+    launch.disabled = problem !== '' || (networked && roomInput.value.trim() === '');
+  };
+  for (const radio of document.querySelectorAll('input[name="engine"]')) radio.addEventListener('change', refresh);
+  serverInput.addEventListener('input', refresh);
+  roomInput.addEventListener('input', refresh);
+  refresh();
+
   return new Promise((resolve) => {
-    document.getElementById('launchButton')!.addEventListener('click', () => {
-      const selected = (document.querySelector('input[name="engine"]:checked') as HTMLInputElement).value as EngineMode;
+    launch.addEventListener('click', () => {
+      const selection = { mode: selectedMode(), serverUrl: serverInput.value.trim(), roomId: roomInput.value.trim() };
+      if (selection.mode === 'rapier-networked') {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ serverUrl: selection.serverUrl, roomId: selection.roomId })); } catch { /* ignore */ }
+      }
       document.getElementById('engineSelector')!.style.display = 'none';
-      resolve(selected);
+      resolve(selection);
     });
   });
 }
@@ -27,7 +86,7 @@ function loadRapierForPage() {
  * Creates the engine, camera, light and physics for the chosen mode.
  * Returns null (with the scene still rendering) if the physics engine could not start.
  */
-export async function setUpEngine(mode: EngineMode, debugEl: HTMLElement): Promise<DemoContext | null> {
+export async function setUpEngine({ mode, serverUrl, roomId }: EngineSelection, debugEl: HTMLElement): Promise<DemoContext | null> {
   const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   const engine = new Engine(canvas, true);
@@ -65,19 +124,19 @@ export async function setUpEngine(mode: EngineMode, debugEl: HTMLElement): Promi
   } else if (mode === 'rapier-networked') {
     const RAPIER = await loadRapierForPage();
     try {
-      debugEl.textContent = 'Connecting...';
+      debugEl.textContent = `Connecting to ${serverUrl}...`;
       const result = await NetworkedRapierPlugin.createAsync(
         RAPIER, GRAVITY,
-        { serverUrl: 'ws://localhost:8080', roomId: 'demo', renderDelayMs: 300, clockSyncIntervalMs: 2000 },
+        { serverUrl, roomId, renderDelayMs: 300, clockSyncIntervalMs: 2000 },
         scene,
       );
       networked = result.plugin;
       rapier = networked;
       knownIds = new Set(result.snapshot.bodies.map((b) => b.id));
       enginePlugin = networked;
-      debugEl.textContent = 'Connected.';
+      debugEl.textContent = `Connected to ${serverUrl}, room ${roomId}.`;
     } catch {
-      return fail('Failed to connect to server');
+      return fail(`Failed to connect to ${serverUrl}. Is the server running? Reload to pick another.`);
     }
   } else {
     try {

@@ -196,6 +196,22 @@ The demo starts by asking which engine to run: Rapier in the browser, Rapier on 
 
 Each demo scene is its own file in `packages/demo/src/scenes/`, listed in `scenes/index.ts`. A scene says which engine modes it runs in, whether it is always on or has an on/off button, any buttons of its own, and what Reset does to it; `scene-manager.ts` does the rest. Spawning, clicking, Shape Cast and Spin All are in `src/tools/`.
 
+### Hosting the demo
+
+The demo is a static site; Rapier local and Havok run entirely in the browser.
+
+```bash
+yarn build                                    # build the packages the demo imports
+yarn workspace @rapierphysicsplugin/demo build:site   # writes packages/demo/dist
+npx wrangler pages deploy packages/demo/dist --project-name rapier-demo   # Cloudflare Pages
+```
+
+Any static host works the same way.
+
+For **Rapier (networked)**, the start screen has a Server and Room field. They default to `ws://localhost:8080` and room `demo`. The last values used are remembered, and a link can fill them in: `https://your-demo.pages.dev/?server=wss://physics.example.com&room=demo`.
+
+A page served over https can only connect to a `wss://` server; `ws://localhost` is the one exception. The physics server listens on plain `ws://`, so to share one, put it behind TLS, for example with a Cloudflare Tunnel or a reverse proxy. `yarn workspace @rapierphysicsplugin/demo server` starts a server with the `demo` room. It has no authentication, so anyone with its URL can join and change the scene.
+
 ## Architecture
 
 ```

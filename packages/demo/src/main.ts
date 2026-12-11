@@ -10,11 +10,11 @@ import { SCENES } from './scenes/index.js';
 import { setUpSpawning } from './tools/spawn.js';
 import { setUpPointer, setUpCollisionCounter, setUpShapeCast, setUpSpinAll } from './tools/interaction.js';
 import { createOverlay } from './overlay.js';
-import type { EngineMode } from './context.js';
+import type { EngineSelection } from './engine-setup.js';
 
-async function start(mode: EngineMode): Promise<void> {
+async function start(selection: EngineSelection): Promise<void> {
   const debugEl = document.getElementById('debug')!;
-  const ctx = await setUpEngine(mode, debugEl);
+  const ctx = await setUpEngine(selection, debugEl);
   if (!ctx) return;
   const { engine, scene, rapier, isNetworked } = ctx;
 

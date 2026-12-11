@@ -169,6 +169,37 @@
     #engineSelector input[type="radio"] {
       margin-right: 8px;
     }
+    #serverOptions {
+      display: none;
+      margin: 4px 0 0 24px;
+    }
+    #serverOptions.shown {
+      display: block;
+    }
+    #serverOptions input[type="text"] {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 4px;
+      padding: 6px 8px;
+      font-size: 14px;
+      font-family: monospace;
+      border-radius: 4px;
+      border: 1px solid #555;
+      background: #11111b;
+      color: #fff;
+    }
+    #serverOptions label {
+      font-size: 13px;
+      color: #bbb;
+      padding: 4px 0;
+    }
+    #serverHint {
+      font-size: 12px;
+      color: #ffb74d;
+      min-height: 1em;
+      max-width: 320px;
+    }
     #launchButton {
       display: block;
       width: 100%;
@@ -193,6 +224,11 @@
       <h2>Select Physics Engine</h2>
       <label><input type="radio" name="engine" value="rapier-local" checked> Rapier (local)</label>
       <label><input type="radio" name="engine" value="rapier-networked"> Rapier (networked)</label>
+      <div id="serverOptions">
+        <label>Server <input type="text" id="serverUrl" spellcheck="false" placeholder="wss://physics.example.com"></label>
+        <label>Room <input type="text" id="roomId" spellcheck="false"></label>
+        <div id="serverHint"></div>
+      </div>
       <label><input type="radio" name="engine" value="havok"> Havok (local)</label>
       <button id="launchButton">Launch</button>
     </div>

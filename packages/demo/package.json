@@ -7,7 +7,8 @@
   "scripts": {
     "build": "echo 'demo: nothing to build'",
     "server": "npx tsx src/start-server.ts",
-    "dev": "vite"
+    "dev": "vite",
+    "build:site": "vite build"
   },
   "optionalDependencies": {
     "@dimforge/rapier3d-simd-compat": "^0.20.0"
