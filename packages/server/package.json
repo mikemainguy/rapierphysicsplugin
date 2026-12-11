@@ -1,6 +1,6 @@
 {
   "name": "@rapierphysicsplugin/server",
-  "version": "1.0.23",
+  "version": "1.0.24",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.20.0",
-    "@rapierphysicsplugin/shared": "1.0.23",
+    "@rapierphysicsplugin/shared": "1.0.24",
     "ws": "^8.16.0"
   },
   "devDependencies": {

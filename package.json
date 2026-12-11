@@ -1,6 +1,6 @@
 {
   "name": "rapierphysicsplugin",
-  "version": "1.0.23",
+  "version": "1.0.24",
   "packageManager": "yarn@4.13.0",
   "license": "MIT",
   "description": "shared code for rapier client and server",
@@ -36,10 +36,10 @@
     "publish:next": "node scripts/check-release-channel.mjs next && yarn version:sync && yarn clean:build && yarn build && yarn workspaces foreach -A --no-private npm publish --access public --tag next"
   },
   "dependencies": {
-    "@rapierphysicsplugin/cli": "1.0.23",
-    "@rapierphysicsplugin/client": "1.0.23",
-    "@rapierphysicsplugin/server": "1.0.23",
-    "@rapierphysicsplugin/shared": "1.0.23"
+    "@rapierphysicsplugin/cli": "1.0.24",
+    "@rapierphysicsplugin/client": "1.0.24",
+    "@rapierphysicsplugin/server": "1.0.24",
+    "@rapierphysicsplugin/shared": "1.0.24"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.0.0",
