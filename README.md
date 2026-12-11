@@ -36,6 +36,17 @@ npm install @rapierphysicsplugin/server   # Authoritative physics server
 npm install @rapierphysicsplugin/shared   # Types, protocol, serialization
 ```
 
+### Release channels
+
+npm carries two channels:
+
+| Channel | Install | What it is |
+|---|---|---|
+| `latest` | `npm install @rapierphysicsplugin/client` | Stable releases, published sparingly. Each has release notes and a `vX.Y.Z` tag. |
+| `next` | `npm install @rapierphysicsplugin/client@next` | Recent work from `main`, published more often as `X.Y.Z-next.N`. It passes the same tests but may change before the stable release. |
+
+Use the same channel and version for every `@rapierphysicsplugin` package, and for the server your clients connect to: the client and server must match. To run a `next` server: `npx @rapierphysicsplugin/server@next`.
+
 ## Prerequisites
 
 - **Node.js** v20+ (developed on v22)
@@ -260,6 +271,16 @@ npx @rapierphysicsplugin/cli --type feature --title "Add X" --description "..." 
 # Standard npm way — opens GitHub issues page
 npm bugs @rapierphysicsplugin/client
 ```
+
+## Releasing
+
+Pushing to `main` publishes nothing. The version in the root `package.json` decides what can be published, and both commands refuse a version that belongs to the other channel:
+
+- **A preview, as often as you like:** set the version to a prerelease of the release to come (`1.0.23-next.0`, then `-next.1`, …) and run `yarn publish:next`. Ordinary installs are unaffected.
+- **A stable release:** set the plain version (`1.0.23`), add `RELEASE_NOTES_X_Y_Z.md`, commit, tag `vX.Y.Z`, and run `yarn publish:all`.
+- **A fix to a stable release after `main` has moved on:** branch from its tag, fix, bump the patch version, tag, and run `yarn publish:all` from that branch.
+
+Both commands copy the root version into every package, build, and publish all packages together.
 
 ## Release Notes
 

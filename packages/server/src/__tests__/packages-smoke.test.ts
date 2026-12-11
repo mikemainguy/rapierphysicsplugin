@@ -117,6 +117,34 @@ describe('published packages', () => {
   }, 20000);
 });
 
+describe('release channels', () => {
+  const check = (...args: string[]) => node([join(root, 'scripts/check-release-channel.mjs'), ...args]);
+
+  it('publish:all and publish:next both run the channel check first', () => {
+    const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts as Record<string, string>;
+    expect(scripts['publish:all']).toMatch(/^node scripts\/check-release-channel\.mjs latest && /);
+    expect(scripts['publish:all']).not.toContain('--tag');
+    expect(scripts['publish:next']).toMatch(/^node scripts\/check-release-channel\.mjs next && /);
+    expect(scripts['publish:next']).toMatch(/npm publish --access public --tag next$/);
+  });
+
+  it('a stable version goes only to latest, a -next.N version only to next', () => {
+    expect(check('latest', '1.2.3').status).toBe(0);
+    expect(check('next', '1.2.4-next.0').status).toBe(0);
+    const stableToNext = check('next', '1.2.3');
+    expect(stableToNext.status).toBe(1);
+    expect(stableToNext.err).toContain('1.2.4-next.0');
+    const previewToLatest = check('latest', '1.2.4-next.0');
+    expect(previewToLatest.status).toBe(1);
+    expect(previewToLatest.err).toContain('yarn publish:next');
+    for (const bad of [['next', '1.2.4-beta.1'], ['latest', 'banana'], ['stable', '1.2.3']]) expect(check(...bad).status).toBe(1);
+  });
+
+  it('the current version suits exactly one channel', () => {
+    expect([check('latest').status, check('next').status].sort()).toEqual([0, 1]);
+  });
+});
+
 describe('commands', () => {
   const serverBin = join(dir('server'), clean(manifest('server').bin!['rapierphysicsplugin-server']));
   const cliBin = join(dir('cli'), clean(manifest('cli').bin!.rapierphysicsplugin));
