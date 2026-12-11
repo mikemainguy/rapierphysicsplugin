@@ -3,7 +3,8 @@ import { PhysicsShapeType } from '@babylonjs/core';
 import type { PhysicsBody } from '@babylonjs/core';
 import type { Vec3, Quat } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
-import { composePose, rotateVec } from './shape-resolve.js';
+import { composePose } from './shape-resolve.js';
+import { rotate } from '@rapierphysicsplugin/shared';
 
 type Geo = { positions: Float32Array; indices: Uint32Array };
 type GeoResult = Geo | {};
@@ -83,7 +84,7 @@ function transformGeo(geo: Geo, t: Vec3, r: Quat): Geo {
   const p = geo.positions;
   for (let i = 0; i < p.length; i += 3) {
     let v = { x: p[i], y: p[i + 1], z: p[i + 2] };
-    if (!identity) v = rotateVec(r, v);
+    if (!identity) v = rotate(r, v);
     p[i] = v.x + t.x; p[i + 1] = v.y + t.y; p[i + 2] = v.z + t.z;
   }
   return geo;

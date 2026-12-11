@@ -1,5 +1,5 @@
 import type { BodyState, Vec3, Quat } from '@rapierphysicsplugin/shared';
-import { INTERPOLATION_BUFFER_SIZE, BROADCAST_RATE } from '@rapierphysicsplugin/shared';
+import { INTERPOLATION_BUFFER_SIZE, BROADCAST_RATE, lerpVec3, slerpQuat, normalizeQuat } from '@rapierphysicsplugin/shared';
 
 interface Snapshot {
   timestamp: number;
@@ -235,53 +235,4 @@ function hermiteInterpolateVec3(
     y: h00 * p0.y + h10 * v0.y + h01 * p1.y + h11 * v1.y,
     z: h00 * p0.z + h10 * v0.z + h01 * p1.z + h11 * v1.z,
   };
-}
-
-function lerpVec3(a: Vec3, b: Vec3, t: number): Vec3 {
-  return {
-    x: a.x + (b.x - a.x) * t,
-    y: a.y + (b.y - a.y) * t,
-    z: a.z + (b.z - a.z) * t,
-  };
-}
-
-function slerpQuat(a: Quat, b: Quat, t: number): Quat {
-  let dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-
-  // If dot is negative, negate one quaternion to take the shorter path
-  let bx = b.x, by = b.y, bz = b.z, bw = b.w;
-  if (dot < 0) {
-    dot = -dot;
-    bx = -bx; by = -by; bz = -bz; bw = -bw;
-  }
-
-  // If quaternions are very close, use linear interpolation
-  if (dot > 0.9995) {
-    return normalizeQuat({
-      x: a.x + (bx - a.x) * t,
-      y: a.y + (by - a.y) * t,
-      z: a.z + (bz - a.z) * t,
-      w: a.w + (bw - a.w) * t,
-    });
-  }
-
-  const theta0 = Math.acos(dot);
-  const theta = theta0 * t;
-  const sinTheta = Math.sin(theta);
-  const sinTheta0 = Math.sin(theta0);
-  const s0 = Math.cos(theta) - dot * sinTheta / sinTheta0;
-  const s1 = sinTheta / sinTheta0;
-
-  return {
-    x: s0 * a.x + s1 * bx,
-    y: s0 * a.y + s1 * by,
-    z: s0 * a.z + s1 * bz,
-    w: s0 * a.w + s1 * bw,
-  };
-}
-
-function normalizeQuat(q: Quat): Quat {
-  const len = Math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-  if (len === 0) return { x: 0, y: 0, z: 0, w: 1 };
-  return { x: q.x / len, y: q.y / len, z: q.z / len, w: q.w / len };
 }

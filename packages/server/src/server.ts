@@ -6,15 +6,11 @@ import {
   decodeClientMessage,
   encodeMessage,
   DEFAULT_PORT,
-  OPCODE_MESH_BINARY,
-  OPCODE_GEOMETRY_DEF,
-  OPCODE_MESH_REF,
-  OPCODE_MATERIAL_DEF,
-  OPCODE_TEXTURE_DEF,
-  OPCODE_PBR_MATERIAL_DEF,
 } from '@rapierphysicsplugin/shared';
 import type { ClientMessage, FluidSettings } from '@rapierphysicsplugin/shared';
 import { RoomManager } from './room-manager.js';
+import type { Room } from './room.js';
+import { isAssetOpcode } from './asset-store.js';
 import { ClientConnection } from './client-connection.js';
 import { handleClockSyncRequest } from './clock-sync.js';
 import { defaultLogger, type Logger } from './logger.js';
@@ -109,69 +105,9 @@ export class PhysicsServer {
       try {
         const buf = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 
-        // Intercept mesh binary — relay without full decode
-        if (buf[0] === OPCODE_MESH_BINARY) {
-          if (conn.roomId) {
-            const room = this.roomManager.getRoom(conn.roomId);
-            if (room) {
-              room.relayMeshBinary(conn.id, buf);
-            }
-          }
-          return;
-        }
-
-        // Intercept geometry def — relay/store without full decode
-        if (buf[0] === OPCODE_GEOMETRY_DEF) {
-          if (conn.roomId) {
-            const room = this.roomManager.getRoom(conn.roomId);
-            if (room) {
-              room.relayGeometryDef(conn.id, buf);
-            }
-          }
-          return;
-        }
-
-        // Intercept mesh ref — relay/store without full decode
-        if (buf[0] === OPCODE_MESH_REF) {
-          if (conn.roomId) {
-            const room = this.roomManager.getRoom(conn.roomId);
-            if (room) {
-              room.relayMeshRef(conn.id, buf);
-            }
-          }
-          return;
-        }
-
-        // Intercept material def — relay/store without full decode
-        if (buf[0] === OPCODE_MATERIAL_DEF) {
-          if (conn.roomId) {
-            const room = this.roomManager.getRoom(conn.roomId);
-            if (room) {
-              room.relayMaterialDef(conn.id, buf);
-            }
-          }
-          return;
-        }
-
-        // Intercept PBR material def — reuses relayMaterialDef (same header layout, "pbr-" hash prefix avoids collisions)
-        if (buf[0] === OPCODE_PBR_MATERIAL_DEF) {
-          if (conn.roomId) {
-            const room = this.roomManager.getRoom(conn.roomId);
-            if (room) {
-              room.relayMaterialDef(conn.id, buf);
-            }
-          }
-          return;
-        }
-
-        // Intercept texture def — relay/store without full decode
-        if (buf[0] === OPCODE_TEXTURE_DEF) {
-          if (conn.roomId) {
-            const room = this.roomManager.getRoom(conn.roomId);
-            if (room) {
-              room.relayTextureDef(conn.id, buf);
-            }
-          }
+        // Meshes, materials and textures are relayed and stored without decoding.
+        if (isAssetOpcode(buf[0])) {
+          if (conn.roomId) this.roomManager.getRoom(conn.roomId)?.relayAsset(conn.id, buf);
           return;
         }
 
@@ -179,10 +115,7 @@ export class PhysicsServer {
         this.handleMessage(conn, message);
       } catch (err) {
         this.logger.error({ clientId, err }, 'error processing message');
-        conn.send(encodeMessage({
-          type: MessageType.ERROR,
-          message: 'Invalid message format',
-        }));
+        sendError(conn, 'Invalid message format');
       }
     });
 
@@ -195,208 +128,121 @@ export class PhysicsServer {
     });
   }
 
+  /** The room a connection is in, if any. */
+  private roomOf(conn: ClientConnection): Room | undefined {
+    return conn.roomId ? this.roomManager.getRoom(conn.roomId) : undefined;
+  }
+
+  /** Runs a client's request. If it throws, the client is sent the reason and the connection carries on. */
+  private attempt(conn: ClientConnection, action: () => void, onError?: (err: unknown) => void): void {
+    try {
+      action();
+    } catch (err) {
+      onError?.(err);
+      sendError(conn, (err as Error).message);
+    }
+  }
+
   private handleMessage(conn: ClientConnection, message: ClientMessage): void {
+    // Messages that don't need the sender to be in a room.
     switch (message.type) {
       case MessageType.CLOCK_SYNC_REQUEST:
         handleClockSyncRequest(conn, message);
-        break;
+        return;
 
-      case MessageType.CREATE_ROOM: {
-        try {
-          const room = this.roomManager.createRoom(
-            message.roomId,
-            message.initialBodies,
-            message.gravity
-          );
-          conn.send(encodeMessage({
-            type: MessageType.ROOM_CREATED,
-            roomId: room.id,
-          }));
-        } catch (err) {
-          conn.send(encodeMessage({
-            type: MessageType.ERROR,
-            message: (err as Error).message,
-          }));
-        }
-        break;
-      }
+      case MessageType.CREATE_ROOM:
+        this.attempt(conn, () => {
+          const created = this.roomManager.createRoom(message.roomId, message.initialBodies, message.gravity);
+          conn.send(encodeMessage({ type: MessageType.ROOM_CREATED, roomId: created.id }));
+        });
+        return;
 
       case MessageType.JOIN_ROOM: {
-        const room = this.roomManager.getRoom(message.roomId);
-        if (!room) {
-          conn.send(encodeMessage({
-            type: MessageType.ERROR,
-            message: `Room "${message.roomId}" not found`,
-          }));
+        const target = this.roomManager.getRoom(message.roomId);
+        if (!target) {
+          sendError(conn, `Room "${message.roomId}" not found`);
           return;
         }
-
-        // Leave current room if in one
-        if (conn.roomId) {
-          const currentRoom = this.roomManager.getRoom(conn.roomId);
-          currentRoom?.removeClient(conn);
-        }
-
-        room.addClient(conn);
-        break;
+        this.roomOf(conn)?.removeClient(conn); // leave the current room first
+        target.addClient(conn);
+        return;
       }
+    }
 
-      case MessageType.LEAVE_ROOM: {
-        if (conn.roomId) {
-          const room = this.roomManager.getRoom(conn.roomId);
-          room?.removeClient(conn);
-        }
+    // Everything else is for the sender's room, and is ignored without one.
+    const room = this.roomOf(conn);
+    if (!room) return;
+
+    switch (message.type) {
+      case MessageType.LEAVE_ROOM:
+        room.removeClient(conn);
         break;
-      }
 
-      case MessageType.CLIENT_INPUT: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.bufferInput(conn.id, message.input);
-        }
+      case MessageType.CLIENT_INPUT:
+        room.bufferInput(conn.id, message.input);
         break;
-      }
 
-      case MessageType.ADD_BODY: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          try {
-            if (this.logger.isLevelEnabled('debug')) {
-              this.logger.debug({ clientId: conn.id, ...describeShapeParams(message.body.id, message.body.shape) }, 'add body');
-            }
-            // If the client requested ownership, overwrite with the real sender ID
-            // to prevent spoofing. If ownerId is not set, the body has no owner.
-            if (message.body.ownerId) {
-              message.body.ownerId = conn.id;
-            }
-            room.addBody(message.body);
-          } catch (err) {
-            this.logger.error({ clientId: conn.id, bodyId: message.body.id, err }, 'add body failed');
-            conn.send(encodeMessage({
-              type: MessageType.ERROR,
-              message: (err as Error).message,
-            }));
+      case MessageType.ADD_BODY:
+        this.attempt(conn, () => {
+          if (this.logger.isLevelEnabled('debug')) {
+            this.logger.debug({ clientId: conn.id, ...describeShapeParams(message.body.id, message.body.shape) }, 'add body');
           }
-        }
-        break;
-      }
-
-      case MessageType.REMOVE_BODY: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.removeBody(message.bodyId);
-        }
-        break;
-      }
-
-      case MessageType.START_SIMULATION: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.startSimulation();
-        }
-        break;
-      }
-
-      case MessageType.BODY_EVENT: {
-        if (!conn.roomId) return;
-        // Rebroadcast body events to all clients in the room
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          // The room broadcast is handled by forwarding the message
-          // For now, we just log it
-          this.logger.debug({ clientId: conn.id, eventType: message.eventType, bodyId: message.bodyId }, 'body event');
-        }
-        break;
-      }
-
-      case MessageType.ADD_CONSTRAINT: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          try {
-            room.addConstraint(message.constraint);
-          } catch (err) {
-            conn.send(encodeMessage({
-              type: MessageType.ERROR,
-              message: (err as Error).message,
-            }));
+          // If the client requested ownership, overwrite with the real sender ID
+          // to prevent spoofing. If ownerId is not set, the body has no owner.
+          if (message.body.ownerId) {
+            message.body.ownerId = conn.id;
           }
-        }
+          room.addBody(message.body);
+        }, (err) => this.logger.error({ clientId: conn.id, bodyId: message.body.id, err }, 'add body failed'));
         break;
-      }
 
-      case MessageType.REMOVE_CONSTRAINT: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.removeConstraint(message.constraintId);
-        }
+      case MessageType.REMOVE_BODY:
+        room.removeBody(message.bodyId);
         break;
-      }
 
-      case MessageType.SET_FLUID: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          try {
-            room.setFluid(message);
-          } catch (err) {
-            conn.send(encodeMessage({ type: MessageType.ERROR, message: (err as Error).message }));
-          }
-        }
+      case MessageType.START_SIMULATION:
+        room.startSimulation();
         break;
-      }
 
-      case MessageType.UPDATE_CONSTRAINT: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.updateConstraint(message.constraintId, message.updates);
-        }
+      case MessageType.BODY_EVENT:
+        // Not rebroadcast yet: only logged.
+        this.logger.debug({ clientId: conn.id, eventType: message.eventType, bodyId: message.bodyId }, 'body event');
         break;
-      }
 
-      case MessageType.SHAPE_CAST_REQUEST: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.handleShapeCastQuery(conn, message.request);
-        }
+      case MessageType.ADD_CONSTRAINT:
+        this.attempt(conn, () => room.addConstraint(message.constraint));
         break;
-      }
 
-      case MessageType.SHAPE_PROXIMITY_REQUEST: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.handleShapeProximityQuery(conn, message.request);
-        }
+      case MessageType.REMOVE_CONSTRAINT:
+        room.removeConstraint(message.constraintId);
         break;
-      }
 
-      case MessageType.POINT_PROXIMITY_REQUEST: {
-        if (!conn.roomId) return;
-        const room = this.roomManager.getRoom(conn.roomId);
-        if (room) {
-          room.handlePointProximityQuery(conn, message.request);
-        }
+      case MessageType.SET_FLUID:
+        this.attempt(conn, () => room.setFluid(message));
         break;
-      }
+
+      case MessageType.UPDATE_CONSTRAINT:
+        room.updateConstraint(message.constraintId, message.updates);
+        break;
+
+      case MessageType.SHAPE_CAST_REQUEST:
+        room.handleShapeCastQuery(conn, message.request);
+        break;
+
+      case MessageType.SHAPE_PROXIMITY_REQUEST:
+        room.handleShapeProximityQuery(conn, message.request);
+        break;
+
+      case MessageType.POINT_PROXIMITY_REQUEST:
+        room.handlePointProximityQuery(conn, message.request);
+        break;
     }
   }
 
   private handleDisconnect(conn: ClientConnection): void {
     this.logger.info({ clientId: conn.id }, 'client disconnected');
 
-    if (conn.roomId) {
-      const room = this.roomManager.getRoom(conn.roomId);
-      room?.removeClient(conn);
-    }
-
+    this.roomOf(conn)?.removeClient(conn);
     this.connections.delete(conn.id);
   }
 
@@ -422,6 +268,10 @@ export class PhysicsServer {
   getRoomManager(): RoomManager {
     return this.roomManager;
   }
+}
+
+function sendError(conn: ClientConnection, message: string): void {
+  conn.send(encodeMessage({ type: MessageType.ERROR, message }));
 }
 
 /**

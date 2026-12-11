@@ -3,6 +3,8 @@ import {
   RECONCILIATION_THRESHOLD,
   POSITION_LERP_SPEED,
   ROTATION_SLERP_SPEED,
+  lerpVec3,
+  slerpQuat,
 } from '@rapierphysicsplugin/shared';
 import { Interpolator } from './interpolator.js';
 
@@ -111,48 +113,5 @@ export function blendBodyState(current: BodyState, target: BodyState): BodyState
     rotation: slerpQuat(current.rotation, target.rotation, ROTATION_SLERP_SPEED),
     linVel: target.linVel,
     angVel: target.angVel,
-  };
-}
-
-function lerpVec3(a: Vec3, b: Vec3, t: number): Vec3 {
-  return {
-    x: a.x + (b.x - a.x) * t,
-    y: a.y + (b.y - a.y) * t,
-    z: a.z + (b.z - a.z) * t,
-  };
-}
-
-function slerpQuat(a: Quat, b: Quat, t: number): Quat {
-  let dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-  let bx = b.x, by = b.y, bz = b.z, bw = b.w;
-  if (dot < 0) {
-    dot = -dot;
-    bx = -bx; by = -by; bz = -bz; bw = -bw;
-  }
-  if (dot > 0.9995) {
-    const len = Math.sqrt(
-      (a.x + (bx - a.x) * t) ** 2 +
-      (a.y + (by - a.y) * t) ** 2 +
-      (a.z + (bz - a.z) * t) ** 2 +
-      (a.w + (bw - a.w) * t) ** 2
-    );
-    return {
-      x: (a.x + (bx - a.x) * t) / len,
-      y: (a.y + (by - a.y) * t) / len,
-      z: (a.z + (bz - a.z) * t) / len,
-      w: (a.w + (bw - a.w) * t) / len,
-    };
-  }
-  const theta0 = Math.acos(dot);
-  const theta = theta0 * t;
-  const sinTheta = Math.sin(theta);
-  const sinTheta0 = Math.sin(theta0);
-  const s0 = Math.cos(theta) - dot * sinTheta / sinTheta0;
-  const s1 = sinTheta / sinTheta0;
-  return {
-    x: s0 * a.x + s1 * bx,
-    y: s0 * a.y + s1 * by,
-    z: s0 * a.z + s1 * bz,
-    w: s0 * a.w + s1 * bw,
   };
 }

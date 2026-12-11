@@ -565,13 +565,11 @@ console.log(plugin.bytesSent, plugin.bytesReceived);
 | Sleep/island management | Configurable | Managed by Rapier, not exposed |
 | `COLLISION_CONTINUED` | Native event | Synthesized from active pair tracking |
 | Heightfield storage | Row-major | Column-major (Rapier convention) |
-| Instance physics | Supported | Not supported (no-op) |
+| Thin-instance bodies | One body per instance | The same, in local mode. `updateBodyInstances()` also moves existing instances to their matrices, where Havok re-reads them only when the count went down. In networked mode instance bodies are not sent to the server |
 
 ### API Compatibility
 
-The plugin implements the full `IPhysicsEnginePluginV2` interface. You can swap `HavokPlugin` for `RapierPlugin` (or `NetworkedRapierPlugin`) and existing Babylon.js physics code will work. The only methods that differ are:
-
-- `initBodyInstances()` / `updateBodyInstances()` — no-ops (Rapier doesn't support instanced physics bodies)
+The plugin implements the full `IPhysicsEnginePluginV2` interface. You can swap `HavokPlugin` for `RapierPlugin` (or `NetworkedRapierPlugin`) and existing Babylon.js physics code will work. The differences in behaviour are in the table above.
 
 ### Tuning Differences
 
@@ -590,10 +588,9 @@ Physics behavior may differ between Havok and Rapier because the underlying solv
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Instanced physics bodies | Not supported | `initBodyInstances()` / `updateBodyInstances()` are no-ops. Rapier has no concept of instanced rigid bodies. |
+| Thin-instance bodies in networked mode | Local only | A body on a mesh with thin instances gets one rigid body per instance in local mode, as on Havok. In networked mode those bodies are not sent to the server. |
 | Soft bodies / cloth | Not supported | Rapier is a rigid body engine |
 | Fluid / particle physics | Not supported | Outside Rapier's scope |
-| Character controllers | Not built-in | Rapier has a character controller module but it's not exposed through this plugin |
 | Vehicle physics | Not built-in | Can be composed from constraints and motors |
 
 ### Partially Implemented

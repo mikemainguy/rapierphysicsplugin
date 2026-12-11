@@ -1,8 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import {
-  contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText,
+  contactInfo, excessiveMassRatio, massRatioWarningText,
   combineModeMismatch, combineModeWarningText, DEFAULT_FRICTION_COMBINE, DEFAULT_RESTITUTION_COMBINE,
-  applyFluids, resetForces, stepJoints, stepKinematicVelocities,
+  applyFluids, stepSimulation, drainCollisionPairs,
 } from '@rapierphysicsplugin/shared';
 import type { FluidRegion, BodyFluidSettings } from '@rapierphysicsplugin/shared';
 import type { CollisionEventData } from '@rapierphysicsplugin/shared';
@@ -46,68 +46,24 @@ function stepFluids(ctx: PhysicsWorldContext): void {
 }
 
 export function stepWorld(ctx: PhysicsWorldContext): CollisionEventData[] {
-  stepKinematicVelocities(ctx.world, ctx.kinematicVelocities);
-  stepFluids(ctx);
-  stepJoints(ctx.world);
-  ctx.world.step(ctx.eventQueue);
-  // Forces (applyForce inputs, fluids) last one step, as in Babylon and Havok.
-  resetForces(ctx.world, ctx.forcedBodies);
-  // The step has brought the broad phase up to date.
-  ctx.pendingColliders.clear();
+  stepSimulation(ctx, () => stepFluids(ctx));
 
   const events: CollisionEventData[] = [];
-  const eventedPairs = new Set<string>();
-
-  ctx.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
-    const pairKey = handle1 < handle2 ? `${handle1}_${handle2}` : `${handle2}_${handle1}`;
-    eventedPairs.add(pairKey);
-
-    const c1 = ctx.world.getCollider(handle1);
-    const c2 = ctx.world.getCollider(handle2);
-    if (!c1 || !c2) {
-      ctx.activeCollisionPairs.delete(pairKey);
-      return;
-    }
-    const [colliderA, colliderB] = orderColliders(c1, c2);
-    const bodyIdA = ctx.colliderHandleToBodyId.get(colliderA.handle);
-    const bodyIdB = ctx.colliderHandleToBodyId.get(colliderB.handle);
-    if (!bodyIdA || !bodyIdB) return;
-
-    const isSensor = colliderA.isSensor() || colliderB.isSensor();
-    if (isSensor) {
-      const type = started ? 'TRIGGER_ENTERED' : 'TRIGGER_EXITED';
-      events.push({ bodyIdA, bodyIdB, type, point: null, normal: null, impulse: 0 });
-    } else if (started) {
-      ctx.activeCollisionPairs.add(pairKey);
-      checkMassRatio(ctx, colliderA, colliderB, bodyIdA, bodyIdB);
-      checkCombineModes(ctx, bodyIdA, bodyIdB);
-      events.push(collisionEvent('COLLISION_STARTED', ctx, colliderA, colliderB, bodyIdA, bodyIdB));
-    } else {
-      ctx.activeCollisionPairs.delete(pairKey);
-      events.push({ bodyIdA, bodyIdB, type: 'COLLISION_FINISHED', point: null, normal: null, impulse: 0 });
-    }
-  });
-
-  // Emit COLLISION_CONTINUED for active pairs with no Rapier event this frame
-  for (const pairKey of ctx.activeCollisionPairs) {
-    if (eventedPairs.has(pairKey)) continue;
-
-    const [h1Str, h2Str] = pairKey.split('_');
-    const c1 = ctx.world.getCollider(Number(h1Str));
-    const c2 = ctx.world.getCollider(Number(h2Str));
-    if (!c1 || !c2) {
-      ctx.activeCollisionPairs.delete(pairKey);
-      continue;
-    }
-    const [colliderA, colliderB] = orderColliders(c1, c2);
-    const bodyIdA = ctx.colliderHandleToBodyId.get(colliderA.handle);
-    const bodyIdB = ctx.colliderHandleToBodyId.get(colliderB.handle);
-    if (!bodyIdA || !bodyIdB) {
-      ctx.activeCollisionPairs.delete(pairKey);
-      continue;
-    }
-    events.push(collisionEvent('COLLISION_CONTINUED', ctx, colliderA, colliderB, bodyIdA, bodyIdB));
-  }
+  drainCollisionPairs(
+    ctx.world, ctx.eventQueue, ctx.activeCollisionPairs,
+    (collider) => ctx.colliderHandleToBodyId.get(collider.handle) || null,
+    (type, { colliderA, colliderB, a: bodyIdA, b: bodyIdB }) => {
+      if (type === 'COLLISION_STARTED') {
+        checkMassRatio(ctx, colliderA, colliderB, bodyIdA, bodyIdB);
+        checkCombineModes(ctx, bodyIdA, bodyIdB);
+      }
+      if (type === 'COLLISION_STARTED' || type === 'COLLISION_CONTINUED') {
+        events.push(collisionEvent(type, ctx, colliderA, colliderB, bodyIdA, bodyIdB));
+      } else {
+        events.push({ bodyIdA, bodyIdB, type, point: null, normal: null, impulse: 0 });
+      }
+    },
+  );
 
   if (events.length > 0 && ctx.logger.isLevelEnabled('trace')) {
     for (const e of events) {

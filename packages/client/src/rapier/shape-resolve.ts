@@ -1,6 +1,7 @@
 import { Vector3, Matrix, Mesh, InstancedMesh, PhysicsShapeType } from '@babylonjs/core';
 import type { AbstractMesh, PhysicsShapeParameters } from '@babylonjs/core';
 import type { ShapeDescriptor, Vec3, Quat } from '@rapierphysicsplugin/shared';
+import { rotate, multiplyQuat } from '@rapierphysicsplugin/shared';
 
 /**
  * A Babylon shape turned into Rapier terms: the shape itself, centred on its
@@ -50,29 +51,6 @@ export function rotationFromYTo(a: Vec3, b: Vec3): Quat {
   return { x: qx / ql, y: qy / ql, z: qz / ql, w: qw / ql };
 }
 
-/** Rotate v by unit quaternion q. */
-export function rotateVec(q: Quat, v: Vec3): Vec3 {
-  const { x: qx, y: qy, z: qz, w: qw } = q;
-  const ix = qw * v.x + qy * v.z - qz * v.y;
-  const iy = qw * v.y + qz * v.x - qx * v.z;
-  const iz = qw * v.z + qx * v.y - qy * v.x;
-  const iw = -qx * v.x - qy * v.y - qz * v.z;
-  return {
-    x: ix * qw + iw * -qx + iy * -qz - iz * -qy,
-    y: iy * qw + iw * -qy + iz * -qx - ix * -qz,
-    z: iz * qw + iw * -qz + ix * -qy - iy * -qx,
-  };
-}
-
-export function multiplyQuat(a: Quat, b: Quat): Quat {
-  return {
-    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
-    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
-    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
-    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
-  };
-}
-
 /** Pose of a shape placed at `outer` (e.g. a container child slot), when the shape has its own `inner` pose. */
 export function composePose(
   outerT: Vec3 | undefined, outerR: Quat | undefined,
@@ -82,7 +60,7 @@ export function composePose(
   const oR = outerR ?? { x: 0, y: 0, z: 0, w: 1 };
   const iT = innerT ?? { x: 0, y: 0, z: 0 };
   const iR = innerR ?? { x: 0, y: 0, z: 0, w: 1 };
-  const r = rotateVec(oR, iT);
+  const r = rotate(oR, iT);
   return { translation: { x: oT.x + r.x, y: oT.y + r.y, z: oT.z + r.z }, rotation: multiplyQuat(oR, iR) };
 }
 

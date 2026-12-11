@@ -17,7 +17,7 @@
  */
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Vec3, Quat } from './types.js';
-import { rotate, rotateInverse } from './fluid-geometry.js';
+import { rotate, rotateInverse } from './math.js';
 import { shapeBoundingRadius } from './rapier-shapes.js';
 
 export interface QueryScope {

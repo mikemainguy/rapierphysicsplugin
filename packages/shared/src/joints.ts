@@ -34,6 +34,7 @@
  */
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ConstraintDescriptor, ConstraintUpdates, Vec3 } from './types.js';
+import { quatFromBasis } from './math.js';
 
 /** Babylon's PhysicsConstraintAxisLimitMode. */
 export const AxisMode = { FREE: 0, LIMITED: 1, LOCKED: 2 } as const;
@@ -146,23 +147,7 @@ export function jointFrame(axis: Vec3 | undefined, perp: Vec3 | undefined): { x:
   p = { x: p.x - along * x.x, y: p.y - along * x.y, z: p.z - along * x.z };
   const y = Math.hypot(p.x, p.y, p.z) > 1e-9 ? normalize(p) : normalize(babylonNormalTo(x));
   const z = cross(x, y);
-  // Rotation matrix with columns x, y, z to a quaternion.
-  const m00 = x.x, m10 = x.y, m20 = x.z, m01 = y.x, m11 = y.y, m21 = y.z, m02 = z.x, m12 = z.y, m22 = z.z;
-  const trace = m00 + m11 + m22;
-  if (trace > 0) {
-    const s = 0.5 / Math.sqrt(trace + 1);
-    return { w: 0.25 / s, x: (m21 - m12) * s, y: (m02 - m20) * s, z: (m10 - m01) * s };
-  }
-  if (m00 > m11 && m00 > m22) {
-    const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
-    return { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s };
-  }
-  if (m11 > m22) {
-    const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
-    return { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s };
-  }
-  const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
-  return { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s };
+  return quatFromBasis(x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z);
 }
 
 // --- Building joints ---

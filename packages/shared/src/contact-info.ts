@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Vec3 } from './types.js';
+import { rotate } from './math.js';
 
 /**
  * One contact between two colliders, seen from collider A, in world space and
@@ -15,18 +16,6 @@ export interface ContactInfo {
   normal: Vec3;
   distance: number;
   impulse: number;
-}
-
-function rotate(q: RAPIER.Rotation, v: Vec3): Vec3 {
-  // v' = v + 2w(u × v) + 2u × (u × v), with u = (q.x, q.y, q.z)
-  const cx = q.y * v.z - q.z * v.y;
-  const cy = q.z * v.x - q.x * v.z;
-  const cz = q.x * v.y - q.y * v.x;
-  return {
-    x: v.x + 2 * (q.w * cx + q.y * cz - q.z * cy),
-    y: v.y + 2 * (q.w * cy + q.z * cx - q.x * cz),
-    z: v.z + 2 * (q.w * cz + q.x * cy - q.y * cx),
-  };
 }
 
 function toWorld(collider: RAPIER.Collider, local: Vec3): Vec3 {

@@ -960,6 +960,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rapierphysicsplugin/shared@workspace:packages/shared"
   dependencies:
+    "@babylonjs/core": "npm:^8.0.0"
     "@dimforge/rapier3d-compat": "npm:^0.20.0"
     "@dimforge/rapier3d-simd-compat": "npm:^0.20.0"
     msgpackr: "npm:^1.11.8"

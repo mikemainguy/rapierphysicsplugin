@@ -19,20 +19,16 @@ import type {
   IBasePhysicsCollisionEvent,
 } from '@babylonjs/core';
 import {
-  contactInfo, orderColliders, excessiveMassRatio, massRatioWarningText,
+  contactInfo, drainCollisionPairs, excessiveMassRatio, massRatioWarningText,
   combineModeMismatch, combineModeWarningText, DEFAULT_FRICTION_COMBINE, DEFAULT_RESTITUTION_COMBINE,
 } from '@rapierphysicsplugin/shared';
-import type { CollisionEventData, ContactInfo } from '@rapierphysicsplugin/shared';
+import type { CollisionEventData, ColliderPair, ContactInfo } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
 import { instanceIndexOf } from './body-ops.js';
 
 interface Side {
   body: PhysicsBody;
   index: number;
-}
-
-function pairKey(a: number, b: number): string {
-  return a < b ? `${a}_${b}` : `${b}_${a}`;
 }
 
 /** Whether a collision event of this type is reported for the pair at all. */
@@ -94,25 +90,15 @@ function side(state: RapierPluginState, collider: RAPIER.Collider): Side | null 
   return { body, index: instanceIndexOf(state, body, collider) ?? 0 };
 }
 
-/** Resolves a pair of collider handles to ordered colliders and sides, or null if either is gone. */
-function resolvePair(state: RapierPluginState, handle1: number, handle2: number) {
-  const c1 = state.world.getCollider(handle1);
-  const c2 = state.world.getCollider(handle2);
-  if (!c1 || !c2) return null;
-  const [colliderA, colliderB] = orderColliders(c1, c2);
-  const a = side(state, colliderA);
-  const b = side(state, colliderB);
-  if (!a || !b) return null;
-  return { colliderA, colliderB, a, b };
-}
+type Pair = ColliderPair<Side>;
 
-function emitContact(state: RapierPluginState, type: PhysicsEventType, pair: NonNullable<ReturnType<typeof resolvePair>>): void {
+function emitContact(state: RapierPluginState, type: PhysicsEventType, pair: Pair): void {
   // Measuring the contact is the costly part, so skip it for pairs nobody listens to.
   if (!isReported(state, type, pair.a.body, pair.b.body)) return;
   dispatch(state, type, pair.a, pair.b, contactInfo(state.world, pair.colliderA, pair.colliderB));
 }
 
-function checkMassRatio(state: RapierPluginState, pair: NonNullable<ReturnType<typeof resolvePair>>): void {
+function checkMassRatio(state: RapierPluginState, pair: Pair): void {
   const limit = state.massRatioWarning;
   if (limit === false || state.massRatioWarned) return;
   const r = excessiveMassRatio(pair.colliderA, pair.colliderB, limit);
@@ -122,7 +108,7 @@ function checkMassRatio(state: RapierPluginState, pair: NonNullable<ReturnType<t
   console.warn(`[rapierphysicsplugin] ${massRatioWarningText(name(pair.a), name(pair.b), r, limit)}`);
 }
 
-function checkCombineModes(state: RapierPluginState, pair: NonNullable<ReturnType<typeof resolvePair>>): void {
+function checkCombineModes(state: RapierPluginState, pair: Pair): void {
   if (!state.materialWarnings || state.combineModeWarned) return;
   const ma = materialOf(state, pair.a.body);
   const mb = materialOf(state, pair.b.body);
@@ -144,43 +130,18 @@ export function processCollisionEvents(
   state: RapierPluginState,
   eventQueue: RAPIER.EventQueue,
 ): void {
-  // Pairs with a Rapier event this step; the rest of the active pairs get COLLISION_CONTINUED.
-  const eventedPairs = new Set<string>();
-
-  eventQueue.drainCollisionEvents((handle1: number, handle2: number, started: boolean) => {
-    const key = pairKey(handle1, handle2);
-    eventedPairs.add(key);
-
-    const pair = resolvePair(state, handle1, handle2);
-    if (!pair) {
-      state.activeCollisionPairs.delete(key);
-      return;
-    }
-
-    if (pair.colliderA.isSensor() || pair.colliderB.isSensor()) {
-      const type = started ? PhysicsEventType.TRIGGER_ENTERED : PhysicsEventType.TRIGGER_EXITED;
-      dispatch(state, type, pair.a, pair.b, null);
-    } else if (started) {
-      state.activeCollisionPairs.add(key);
+  drainCollisionPairs(state.world, eventQueue, state.activeCollisionPairs, (collider) => side(state, collider), (name, pair) => {
+    const type = PhysicsEventType[name];
+    if (name === 'COLLISION_STARTED') {
       checkMassRatio(state, pair);
       checkCombineModes(state, pair);
-      emitContact(state, PhysicsEventType.COLLISION_STARTED, pair);
+    }
+    if (name === 'COLLISION_STARTED' || name === 'COLLISION_CONTINUED') {
+      emitContact(state, type, pair);
     } else {
-      state.activeCollisionPairs.delete(key);
-      dispatch(state, PhysicsEventType.COLLISION_FINISHED, pair.a, pair.b, null);
+      dispatch(state, type, pair.a, pair.b, null);
     }
   });
-
-  for (const key of state.activeCollisionPairs) {
-    if (eventedPairs.has(key)) continue;
-    const [h1, h2] = key.split('_');
-    const pair = resolvePair(state, Number(h1), Number(h2));
-    if (!pair) {
-      state.activeCollisionPairs.delete(key);
-      continue;
-    }
-    emitContact(state, PhysicsEventType.COLLISION_CONTINUED, pair);
-  }
 }
 
 /** Dispatches events computed by the server (networked mode), with the same rules as local events. */

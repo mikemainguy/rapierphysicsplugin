@@ -11,6 +11,7 @@
  */
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Vec3 } from './types.js';
+import { multiplyQuat } from './math.js';
 
 /** Havok bodies start with this angular damping (and no linear damping). */
 export const DEFAULT_ANGULAR_DAMPING = 0.1;
@@ -88,12 +89,7 @@ export function stepKinematicVelocities(world: RAPIER.World, velocities: Kinemat
       const s = Math.sin(half) / speed;
       const d = { x: ang.x * s, y: ang.y * s, z: ang.z * s, w: Math.cos(half) };
       const q = rb.rotation();
-      rb.setNextKinematicRotation({
-        x: d.w * q.x + d.x * q.w + d.y * q.z - d.z * q.y,
-        y: d.w * q.y - d.x * q.z + d.y * q.w + d.z * q.x,
-        z: d.w * q.z + d.x * q.y - d.y * q.x + d.z * q.w,
-        w: d.w * q.w - d.x * q.x - d.y * q.y - d.z * q.z,
-      });
+      rb.setNextKinematicRotation(multiplyQuat(d, q));
     }
   }
 }

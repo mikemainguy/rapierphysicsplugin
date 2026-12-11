@@ -18,13 +18,6 @@ import {
   MessageType,
   encodeMessage,
   encodeRoomState,
-  readBodyIdFromMeshBinary,
-  readHashFromGeometryDef,
-  readBodyIdFromMeshRef,
-  readGeometryHashFromMeshRef,
-  readMaterialHashFromMeshRef,
-  readHashFromTextureDef,
-  readHashFromMaterialDef,
 } from '@rapierphysicsplugin/shared';
 import { PhysicsWorld } from './physics-world/index.js';
 import type { PhysicsWorldOptions } from './physics-world/index.js';
@@ -32,6 +25,7 @@ import { defaultLogger, type Logger } from './logger.js';
 import { SimulationLoop } from './simulation-loop.js';
 import { StateManager } from './state-manager.js';
 import { InputBuffer } from './input-buffer.js';
+import { AssetStore } from './asset-store.js';
 import type { ClientConnection } from './client-connection.js';
 
 
@@ -46,13 +40,8 @@ export class Room {
   private initialConstraints: ConstraintDescriptor[] = [];
   private activeConstraints: Map<string, ConstraintDescriptor> = new Map();
   private activeBodies: Map<string, BodyDescriptor> = new Map();
-  private meshBinaryStore: Map<string, Uint8Array> = new Map();
-  private geometryStore: Map<string, Uint8Array> = new Map();
-  private meshRefStore: Map<string, Uint8Array> = new Map();
-  private geometryRefCount: Map<string, Set<string>> = new Map();
-  private materialStore: Map<string, Uint8Array> = new Map();
-  private textureStore: Map<string, Uint8Array> = new Map();
-  private materialRefCount: Map<string, Set<string>> = new Map();
+  /** Meshes, materials and textures relayed so far, for clients that join later. */
+  private assets = new AssetStore();
   /** Maps bodyId → owning clientId for bodies with `ownerId` set. */
   private bodyOwner: Map<string, string> = new Map();
   /** Maps clientId → set of bodyIds owned by that client. */
@@ -104,23 +93,8 @@ export class Room {
       bodies: bodies.length > 0 ? bodies : undefined,
     }));
 
-    // Send stored mesh binaries to the late joiner
-    for (const [, meshData] of this.meshBinaryStore) {
-      conn.send(meshData);
-    }
-
-    // Late-joiner replay order: textures → materials → geometry defs → mesh refs
-    for (const [, texData] of this.textureStore) {
-      conn.send(texData);
-    }
-    for (const [, matData] of this.materialStore) {
-      conn.send(matData);
-    }
-    for (const [, geomData] of this.geometryStore) {
-      conn.send(geomData);
-    }
-    for (const [, refData] of this.meshRefStore) {
-      conn.send(refData);
+    for (const asset of this.assets.all()) {
+      conn.send(asset);
     }
   }
 
@@ -181,31 +155,13 @@ export class Room {
     this.physicsWorld.removeBody(bodyId);
     this.stateManager.removeBody(bodyId);
     this.activeBodies.delete(bodyId);
-    this.meshBinaryStore.delete(bodyId);
+    this.assets.removeBody(bodyId);
 
     // Clean up ownership tracking
     const owner = this.bodyOwner.get(bodyId);
     if (owner) {
       this.bodyOwner.delete(bodyId);
       this.clientBodies.get(owner)?.delete(bodyId);
-    }
-
-    // Clean up geometry + material registry refs (keep defs for reuse)
-    const refData = this.meshRefStore.get(bodyId);
-    if (refData) {
-      const geoHash = readGeometryHashFromMeshRef(refData);
-      const geoRefs = this.geometryRefCount.get(geoHash);
-      if (geoRefs) {
-        geoRefs.delete(bodyId);
-      }
-
-      const matHash = readMaterialHashFromMeshRef(refData);
-      const matRefs = this.materialRefCount.get(matHash);
-      if (matRefs) {
-        matRefs.delete(bodyId);
-      }
-
-      this.meshRefStore.delete(bodyId);
     }
 
     // Notify all clients
@@ -282,98 +238,19 @@ export class Room {
     }));
   }
 
-  relayMeshBinary(senderId: string, data: Uint8Array): void {
-    // Extract bodyId from the header to store for late joiners
-    const bodyId = readBodyIdFromMeshBinary(data);
-    // Store a copy for late joiners
-    this.meshBinaryStore.set(bodyId, new Uint8Array(data));
-
-    // Broadcast raw bytes to all clients except sender
+  /**
+   * Relays a binary asset message (mesh, geometry, material or texture) to
+   * everyone but its sender, and keeps it for clients that join later.
+   * Returns false, doing nothing, if `data` is not an asset message.
+   */
+  relayAsset(senderId: string, data: Uint8Array): boolean {
+    if (!this.assets.add(data)) return false;
     for (const [clientId, client] of this.clients) {
       if (clientId !== senderId) {
         client.send(data);
       }
     }
-  }
-
-  relayTextureDef(senderId: string, data: Uint8Array): void {
-    const hash = readHashFromTextureDef(data);
-
-    // Store if new
-    if (!this.textureStore.has(hash)) {
-      this.textureStore.set(hash, new Uint8Array(data));
-    }
-
-    // Relay to all clients except sender
-    for (const [clientId, client] of this.clients) {
-      if (clientId !== senderId) {
-        client.send(data);
-      }
-    }
-  }
-
-  relayMaterialDef(senderId: string, data: Uint8Array): void {
-    const hash = readHashFromMaterialDef(data);
-
-    // Store if new
-    if (!this.materialStore.has(hash)) {
-      this.materialStore.set(hash, new Uint8Array(data));
-    }
-
-    // Relay to all clients except sender
-    for (const [clientId, client] of this.clients) {
-      if (clientId !== senderId) {
-        client.send(data);
-      }
-    }
-  }
-
-  relayGeometryDef(senderId: string, data: Uint8Array): void {
-    const hash = readHashFromGeometryDef(data);
-
-    // Store if new (skip if already stored — another client already sent this geometry)
-    if (!this.geometryStore.has(hash)) {
-      this.geometryStore.set(hash, new Uint8Array(data));
-    }
-
-    // Relay to all clients except sender
-    for (const [clientId, client] of this.clients) {
-      if (clientId !== senderId) {
-        client.send(data);
-      }
-    }
-  }
-
-  relayMeshRef(senderId: string, data: Uint8Array): void {
-    const bodyId = readBodyIdFromMeshRef(data);
-    const geoHash = readGeometryHashFromMeshRef(data);
-    const matHash = readMaterialHashFromMeshRef(data);
-
-    // Always store + relay
-    this.meshRefStore.set(bodyId, new Uint8Array(data));
-
-    // Track geometry ref count
-    let geoRefs = this.geometryRefCount.get(geoHash);
-    if (!geoRefs) {
-      geoRefs = new Set();
-      this.geometryRefCount.set(geoHash, geoRefs);
-    }
-    geoRefs.add(bodyId);
-
-    // Track material ref count
-    let matRefs = this.materialRefCount.get(matHash);
-    if (!matRefs) {
-      matRefs = new Set();
-      this.materialRefCount.set(matHash, matRefs);
-    }
-    matRefs.add(bodyId);
-
-    // Relay to all clients except sender
-    for (const [clientId, client] of this.clients) {
-      if (clientId !== senderId) {
-        client.send(data);
-      }
-    }
+    return true;
   }
 
   bufferInput(clientId: string, input: import('@rapierphysicsplugin/shared').ClientInput): void {
@@ -495,13 +372,7 @@ export class Room {
     this.currentTick = 0;
     this.ticksSinceLastBroadcast = 0;
     this.pendingCollisionEvents = [];
-    this.meshBinaryStore.clear();
-    this.geometryStore.clear();
-    this.meshRefStore.clear();
-    this.geometryRefCount.clear();
-    this.materialStore.clear();
-    this.textureStore.clear();
-    this.materialRefCount.clear();
+    this.assets.clear();
     this.bodyOwner.clear();
     this.clientBodies.clear();
     this.stateManager.clear();
@@ -557,13 +428,7 @@ export class Room {
     this.pendingCollisionEvents = [];
     this.activeConstraints.clear();
     this.activeBodies.clear();
-    this.meshBinaryStore.clear();
-    this.geometryStore.clear();
-    this.meshRefStore.clear();
-    this.geometryRefCount.clear();
-    this.materialStore.clear();
-    this.textureStore.clear();
-    this.materialRefCount.clear();
+    this.assets.clear();
     this.bodyOwner.clear();
     this.clientBodies.clear();
     this.stateManager.clear();

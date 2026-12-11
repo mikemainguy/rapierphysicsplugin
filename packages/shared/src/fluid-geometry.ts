@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Vec3, Quat } from './types.js';
+import { rotate, rotateInverse } from './math.js';
 
 /**
  * Collider geometry for fluid forces, in the collider's own frame:
@@ -47,21 +48,6 @@ export const DRAG_COEFFICIENT = { sphere: 0.47, box: 1.05, cylinder: 0.82, capsu
 const SEGMENTS = 12; // around capsules and cylinders: within 0.6% of the exact submerged volume
 const SAMPLES = 12; // grid points per axis for convex hulls
 const RINGS = 3; // per capsule hemisphere
-
-export function rotate(q: Quat, v: Vec3): Vec3 {
-  const tx = 2 * (q.y * v.z - q.z * v.y);
-  const ty = 2 * (q.z * v.x - q.x * v.z);
-  const tz = 2 * (q.x * v.y - q.y * v.x);
-  return {
-    x: v.x + q.w * tx + (q.y * tz - q.z * ty),
-    y: v.y + q.w * ty + (q.z * tx - q.x * tz),
-    z: v.z + q.w * tz + (q.x * ty - q.y * tx),
-  };
-}
-
-export function rotateInverse(q: Quat, v: Vec3): Vec3 {
-  return rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, v);
-}
 
 /** Builds the fluid geometry of a collider's shape. */
 export function fluidGeometry(rapier: typeof RAPIER, collider: RAPIER.Collider): FluidGeometry {

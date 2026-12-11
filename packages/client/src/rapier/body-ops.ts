@@ -9,7 +9,7 @@ import type {
 import type { RapierPluginState } from './types.js';
 import { trackCollider, untrackCollider } from './types.js';
 import {
-  applyMassProperties, changeBodyType, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING, colliderDescFromShape,
+  applyMassProperties, changeBodyType, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING, colliderDescFromShape, quatFromBasis,
 } from '@rapierphysicsplugin/shared';
 
 function createBodyDesc(state: RapierPluginState, motionType: PhysicsMotionType): RAPIER.RigidBodyDesc {
@@ -25,6 +25,30 @@ function createBodyDesc(state: RapierPluginState, motionType: PhysicsMotionType)
   })();
   // Havok's default; it only acts while the body is dynamic.
   return desc.setAngularDamping(DEFAULT_ANGULAR_DAMPING);
+}
+
+type Pose = { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number; w: number } };
+
+/** Adds a rigid body of this motion type to the world at a pose. Dynamic bodies get continuous collision detection. */
+function createRigidBody(state: RapierPluginState, motionType: PhysicsMotionType, { position, rotation }: Pose): RAPIER.RigidBody {
+  const bodyDesc = createBodyDesc(state, motionType);
+  bodyDesc.setTranslation(position.x, position.y, position.z);
+  bodyDesc.setRotation(new state.rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
+
+  const rigidBody = state.world.createRigidBody(bodyDesc);
+  if (motionType === PhysicsMotionType.DYNAMIC) {
+    rigidBody.enableCcd(true);
+  }
+  return rigidBody;
+}
+
+/** Where thin instance `index` is, read from the mesh's instance matrices. */
+function instancePose(matrixData: Float32Array, index: number): Pose {
+  const offset = index * 16;
+  return {
+    position: { x: matrixData[offset + 12], y: matrixData[offset + 13], z: matrixData[offset + 14] },
+    rotation: matrixToQuaternion(matrixData, offset),
+  };
 }
 
 /** Returns the instance RigidBody at index (defaulting to 0), or the single body if no instances. */
@@ -68,15 +92,7 @@ export function initBody(
   position: Vector3,
   orientation: Quaternion,
 ): void {
-  const bodyDesc = createBodyDesc(state, motionType);
-
-  bodyDesc.setTranslation(position.x, position.y, position.z);
-  bodyDesc.setRotation(new state.rapier.Quaternion(orientation.x, orientation.y, orientation.z, orientation.w));
-
-  const rigidBody = state.world.createRigidBody(bodyDesc);
-  if (motionType === PhysicsMotionType.DYNAMIC) {
-    rigidBody.enableCcd(true);
-  }
+  const rigidBody = createRigidBody(state, motionType, { position, rotation: orientation });
   state.bodyToRigidBody.set(body, rigidBody);
   state.bodyToColliders.set(body, []);
 }
@@ -96,22 +112,7 @@ export function initBodyInstances(
   const rigidBodies: RAPIER.RigidBody[] = [];
 
   for (let i = 0; i < count; i++) {
-    const offset = i * 16;
-    const px = matrixData[offset + 12];
-    const py = matrixData[offset + 13];
-    const pz = matrixData[offset + 14];
-
-    const q = matrixToQuaternion(matrixData, offset);
-
-    const bodyDesc = createBodyDesc(state, motionType);
-    bodyDesc.setTranslation(px, py, pz);
-    bodyDesc.setRotation(new state.rapier.Quaternion(q.x, q.y, q.z, q.w));
-
-    const rb = state.world.createRigidBody(bodyDesc);
-    if (motionType === PhysicsMotionType.DYNAMIC) {
-      rb.enableCcd(true);
-    }
-    rigidBodies.push(rb);
+    rigidBodies.push(createRigidBody(state, motionType, instancePose(matrixData, i)));
   }
 
   state.bodyToInstanceRigidBodies.set(body, rigidBodies);
@@ -168,20 +169,7 @@ export function updateBodyInstances(
     const templateColliders = instanceColliders[0] ?? [];
 
     for (let i = oldCount; i < newCount; i++) {
-      const offset = i * 16;
-      const px = matrixData[offset + 12];
-      const py = matrixData[offset + 13];
-      const pz = matrixData[offset + 14];
-      const q = matrixToQuaternion(matrixData, offset);
-
-      const bodyDesc = createBodyDesc(state, motionType);
-      bodyDesc.setTranslation(px, py, pz);
-      bodyDesc.setRotation(new state.rapier.Quaternion(q.x, q.y, q.z, q.w));
-
-      const rb = state.world.createRigidBody(bodyDesc);
-      if (motionType === PhysicsMotionType.DYNAMIC) {
-        rb.enableCcd(true);
-      }
+      const rb = createRigidBody(state, motionType, instancePose(matrixData, i));
       instances.push(rb);
       // Like Havok, a new instance takes the user's mass properties from instance 0.
       const userMass = state.userMassProps.get(instances[0]);
@@ -209,15 +197,10 @@ export function updateBodyInstances(
   // Update transforms of remaining instances
   const count = Math.min(newCount, oldCount);
   for (let i = 0; i < count; i++) {
-    const offset = i * 16;
-    const px = matrixData[offset + 12];
-    const py = matrixData[offset + 13];
-    const pz = matrixData[offset + 14];
-    const q = matrixToQuaternion(matrixData, offset);
-
+    const { position, rotation } = instancePose(matrixData, i);
     const rb = instances[i];
-    rb.setTranslation(new state.rapier.Vector3(px, py, pz), true);
-    rb.setRotation(new state.rapier.Quaternion(q.x, q.y, q.z, q.w), true);
+    rb.setTranslation(new state.rapier.Vector3(position.x, position.y, position.z), true);
+    rb.setRotation(new state.rapier.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w), true);
   }
 
   const perInstance = (body as any)._pluginDataInstances as object[] | undefined;
@@ -366,41 +349,13 @@ function quaternionToMatrix(x: number, y: number, z: number, w: number, out: Flo
   out[offset + 11] = 0;
 }
 
+/** The rotation of a Babylon matrix stored at `offset` (its rows are where the axes go). */
 function matrixToQuaternion(m: Float32Array, offset: number): { x: number; y: number; z: number; w: number } {
-  const m00 = m[offset], m01 = m[offset + 1], m02 = m[offset + 2];
-  const m10 = m[offset + 4], m11 = m[offset + 5], m12 = m[offset + 6];
-  const m20 = m[offset + 8], m21 = m[offset + 9], m22 = m[offset + 10];
-
-  const trace = m00 + m11 + m22;
-  let x: number, y: number, z: number, w: number;
-
-  if (trace > 0) {
-    const s = 0.5 / Math.sqrt(trace + 1.0);
-    w = 0.25 / s;
-    x = (m12 - m21) * s;
-    y = (m20 - m02) * s;
-    z = (m01 - m10) * s;
-  } else if (m00 > m11 && m00 > m22) {
-    const s = 2.0 * Math.sqrt(1.0 + m00 - m11 - m22);
-    w = (m12 - m21) / s;
-    x = 0.25 * s;
-    y = (m01 + m10) / s;
-    z = (m02 + m20) / s;
-  } else if (m11 > m22) {
-    const s = 2.0 * Math.sqrt(1.0 + m11 - m00 - m22);
-    w = (m20 - m02) / s;
-    x = (m01 + m10) / s;
-    y = 0.25 * s;
-    z = (m12 + m21) / s;
-  } else {
-    const s = 2.0 * Math.sqrt(1.0 + m22 - m00 - m11);
-    w = (m01 - m10) / s;
-    x = (m02 + m20) / s;
-    y = (m12 + m21) / s;
-    z = 0.25 * s;
-  }
-
-  return { x, y, z, w };
+  return quatFromBasis(
+    m[offset], m[offset + 1], m[offset + 2],
+    m[offset + 4], m[offset + 5], m[offset + 6],
+    m[offset + 8], m[offset + 9], m[offset + 10],
+  );
 }
 
 export function syncTransform(state: RapierPluginState, body: PhysicsBody, transformNode: TransformNode): void {

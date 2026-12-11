@@ -80,11 +80,14 @@ Reference numbers, the same on Havok and here: for a 2 m cube at the origin, a b
 
 - Queries and shape building exist once, in `@rapierphysicsplugin/shared` (`queryShapeCast`, `queryShapeProximity`, `queryPointProximity`, `colliderDescFromDescriptor`), and the client and server both use them.
 - New in shared: `MAX_ID_BYTES` and `assertIdLength(id)`.
+- `Room.relayMeshBinary`, `relayGeometryDef`, `relayMeshRef`, `relayMaterialDef` and `relayTextureDef` are replaced by one method, `Room.relayAsset(senderId, data)`, which takes any of those messages. What is relayed, stored and replayed to late joiners is unchanged.
+- New in shared: `stepSimulation` and `drainCollisionPairs` (the step order and the collision-event rules, now one implementation for the client and the server), and the vector and quaternion helpers `multiplyQuat`, `normalizeQuat`, `lerpVec3`, `slerpQuat` and `quatFromBasis` beside the existing `rotate` and `rotateInverse`.
 - The wire format is unchanged. The geometry, mesh-reference, texture and material codecs were rewritten on one shared reader and writer, and a test pins the exact bytes and content hashes to those of 1.0.22.
 
 ## Testing
 
-- 1073 tests (was 1012). New real-engine suites cover local and server queries against Havok's numbers, raycasts at just-added bodies, and the id limit against a real server.
+- 1130 tests (was 1012). New real-engine suites cover local and server queries against Havok's numbers, raycasts at just-added bodies, and the id limit against a real server.
+- Thin instances with rotated matrices, the collision-event sequence for a pair, the server's asset relay for every message kind, and the shared maths (against Babylon's own classes) now have tests of their own.
 - The exact bytes of every asset message are recorded, so the wire format cannot change by accident.
 - The mock-based client suites share one set of fixtures.
 - The package smoke test now also checks that only the build is published, that no published module is left over from a deleted source file, and that published files import only published files.

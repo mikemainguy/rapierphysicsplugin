@@ -6,6 +6,11 @@ import {
   encodeMessage,
   decodeServerMessage,
   encodeMeshBinary,
+  encodeGeometryDef,
+  encodeMeshRef,
+  encodeTextureDef,
+  encodeMaterialDef,
+  encodePBRMaterialDef,
 } from '@rapierphysicsplugin/shared';
 import type {
   BodyDescriptor,
@@ -198,6 +203,35 @@ describe('PhysicsServer message handling', () => {
       const atB = await b.waitFor(MessageType.ADD_BODY);
       expect(atA).toMatchObject({ body: { id: 'b1' } });
       expect(typeof (atB as { bodyIndex?: number }).bodyIndex).toBe('number');
+    });
+
+    it('a refused ADD_BODY is logged as an error, with the client and the body', async () => {
+      const errors: Array<{ fields: Record<string, unknown>; msg?: string }> = [];
+      server.stop();
+      server = new PhysicsServer(RAPIER, {
+        logger: { ...silentLogger, error: (fields: object | string, msg?: string) => { errors.push({ fields: fields as Record<string, unknown>, msg }); } },
+      });
+      await server.start(0);
+      const { a } = await twoInRoom();
+      const id = 'x'.repeat(256);
+      a.send({ type: MessageType.ADD_BODY, body: box(id) });
+      await a.waitFor(MessageType.ERROR);
+      expect(errors).toHaveLength(1);
+      expect(errors[0].msg).toBe('add body failed');
+      expect(errors[0].fields.bodyId).toBe(id);
+      expect(typeof errors[0].fields.clientId).toBe('string');
+      expect((errors[0].fields.err as Error).message).toMatch(/limit is 255 bytes/);
+    });
+
+    it('SET_FLUID with settings that are not valid returns an error to the sender, and the room carries on', async () => {
+      const { a, b } = await twoInRoom();
+      a.send({ type: MessageType.SET_FLUID, target: 'medium', settings: { density: -1 } });
+      const err = await a.waitFor<{ type: MessageType.ERROR; message: string } & ServerMessage>(MessageType.ERROR);
+      expect(err.message).not.toBe('Invalid message format');
+      expect(err.message).toMatch(/density/i);
+      expect(b.count(MessageType.ERROR)).toBe(0);
+      a.send({ type: MessageType.ADD_BODY, body: box('after') });
+      await b.waitFor(MessageType.ADD_BODY);
     });
 
     it('ADD_BODY with an id over 255 bytes is refused with an ERROR; 255 bytes is accepted', async () => {
@@ -410,6 +444,102 @@ describe('PhysicsServer message handling', () => {
       await late.waitFor(MessageType.ROOM_JOINED);
       await late.settle(100);
       expect(late.raw.some((r) => r.length === mesh.length && r[0] === mesh[0])).toBe(true);
+    });
+
+    // --- every kind of asset message ---
+    const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
+    /** The asset messages (opcodes 0x03–0x08) a client has received, in order. */
+    const assetsAt = (c: TestClient) => c.raw.filter((r) => r[0] >= 0x03 && r[0] <= 0x08).map(hex);
+    const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    const idx = new Uint32Array([0, 1, 2]);
+    const rgb = { r: 1, g: 0.5, b: 0.25 };
+    const texture = (hash: string, byte = 7) => encodeTextureDef(hash, new Uint8Array([byte, byte, byte]));
+    const material = (hash: string, alpha = 1) => encodeMaterialDef({ hash, diffuseColor: rgb, specularColor: rgb, emissiveColor: rgb, ambientColor: rgb, alpha, specularPower: 64 });
+    const pbr = (hash: string) => encodePBRMaterialDef({
+      hash, albedoColor: rgb, reflectivityColor: rgb, emissiveColor: rgb, ambientColor: rgb, alpha: 1, metallic: null, roughness: null,
+      microSurface: 1, indexOfRefraction: 1.5, directIntensity: 1, environmentIntensity: 1, specularIntensity: 1,
+    });
+    const geometry = (hash: string, x = 0) => encodeGeometryDef(hash, new Float32Array([x, 0, 0, 1, 0, 0, 0, 1, 0]), undefined, undefined, undefined, idx);
+    const wholeMesh = (bodyId: string, x = 0) => encodeMeshBinary(bodyId, new Float32Array([x, 0, 0, 1, 0, 0, 0, 1, 0]), undefined, undefined, undefined, idx);
+    async function lateJoiner(): Promise<string[]> {
+      const late = await client();
+      late.send({ type: MessageType.JOIN_ROOM, roomId: 'room' });
+      await late.waitFor(MessageType.ROOM_JOINED);
+      await late.settle(100);
+      return assetsAt(late);
+    }
+
+    it('relays each kind of asset, byte for byte, to everyone but its sender', async () => {
+      const { a, b } = await twoInRoom();
+      const sent = [texture('tex-1'), material('mat-1'), pbr('pbr-1'), geometry('geo-1'), encodeMeshRef('b1', 'geo-1', 'mat-1'), wholeMesh('m1')];
+      for (const bytes of sent) a.sendRaw(bytes);
+      await b.settle(150);
+      expect(assetsAt(b)).toEqual(sent.map(hex));
+      expect(assetsAt(a)).toEqual([]);
+    });
+
+    it('a late joiner gets them in an order it can use: whole meshes, textures, materials, geometry, then mesh references', async () => {
+      const { a, b } = await twoInRoom();
+      // Sent back to front, to show the order comes from the server and not from arrival.
+      const ref = encodeMeshRef('b1', 'geo-1', 'mat-1');
+      const sent = [ref, geometry('geo-1'), pbr('pbr-1'), material('mat-1'), texture('tex-1'), wholeMesh('m1')];
+      for (const bytes of sent) a.sendRaw(bytes);
+      await b.settle(150);
+      expect(await lateJoiner()).toEqual([wholeMesh('m1'), texture('tex-1'), pbr('pbr-1'), material('mat-1'), geometry('geo-1'), ref].map(hex));
+    });
+
+    it('keeps a definition once per hash (the first one sent) and the latest message per body', async () => {
+      const { a, b } = await twoInRoom();
+      for (const bytes of [
+        texture('tex-1', 7), material('mat-1', 1), geometry('geo-1', 0), encodeMeshRef('b1', 'geo-1', 'mat-1'), wholeMesh('m1', 0),
+        // The same hashes and bodies again, with different contents, from the other client.
+        texture('tex-1', 9), material('mat-1', 0.5), geometry('geo-1', 5),
+      ]) a.sendRaw(bytes);
+      await b.settle(100);
+      for (const bytes of [encodeMeshRef('b1', 'geo-2', 'mat-2'), wholeMesh('m1', 5)]) b.sendRaw(bytes);
+      await a.settle(150);
+      // Repeats are still relayed: only the store keeps the first.
+      expect(assetsAt(b)).toHaveLength(8);
+      expect(assetsAt(a)).toEqual([encodeMeshRef('b1', 'geo-2', 'mat-2'), wholeMesh('m1', 5)].map(hex));
+      expect(await lateJoiner()).toEqual([
+        wholeMesh('m1', 5), texture('tex-1', 7), material('mat-1', 1), geometry('geo-1', 0), encodeMeshRef('b1', 'geo-2', 'mat-2'),
+      ].map(hex));
+    });
+
+    it("removing a body drops its mesh reference and whole mesh, and keeps the definitions for reuse", async () => {
+      const { a, b } = await twoInRoom();
+      for (const id of ['b1', 'b2']) a.send({ type: MessageType.ADD_BODY, body: box(id) });
+      await b.waitFor(MessageType.ADD_BODY, (m: ServerMessage) => (m as { body: BodyDescriptor }).body.id === 'b2');
+      for (const bytes of [
+        texture('tex-1'), material('mat-1'), geometry('geo-1'),
+        encodeMeshRef('b1', 'geo-1', 'mat-1'), encodeMeshRef('b2', 'geo-1', 'mat-1'), wholeMesh('b1'), wholeMesh('b2'),
+      ]) a.sendRaw(bytes);
+      await b.settle(100);
+      a.send({ type: MessageType.REMOVE_BODY, bodyId: 'b1' });
+      await b.waitFor(MessageType.REMOVE_BODY);
+      expect(await lateJoiner()).toEqual([
+        wholeMesh('b2'), texture('tex-1'), material('mat-1'), geometry('geo-1'), encodeMeshRef('b2', 'geo-1', 'mat-1'),
+      ].map(hex));
+    });
+
+    it('restarting the simulation forgets every stored asset', async () => {
+      const { a, b } = await twoInRoom();
+      for (const bytes of [texture('tex-1'), material('mat-1'), pbr('pbr-1'), geometry('geo-1'), encodeMeshRef('b1', 'geo-1', 'mat-1'), wholeMesh('m1')]) a.sendRaw(bytes);
+      await b.settle(100);
+      expect(await lateJoiner()).toHaveLength(6);
+      a.send({ type: MessageType.START_SIMULATION });
+      await b.waitFor(MessageType.SIMULATION_STARTED);
+      expect(await lateJoiner()).toEqual([]);
+    });
+
+    it('ignores every kind of asset from a client that is not in a room', async () => {
+      const { b } = await twoInRoom();
+      const outsider = await client();
+      for (const bytes of [texture('tex-1'), material('mat-1'), pbr('pbr-1'), geometry('geo-1'), encodeMeshRef('b1', 'geo-1', 'mat-1'), wholeMesh('m1')]) outsider.sendRaw(bytes);
+      await outsider.settle(150);
+      expect(outsider.raw).toEqual([]);
+      expect(assetsAt(b)).toEqual([]);
+      expect(await lateJoiner()).toEqual([]);
     });
 
     it('ignores binary messages from a client that is not in a room', async () => {

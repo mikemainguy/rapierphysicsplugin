@@ -14,8 +14,8 @@ import type { ShapeDescriptor, Vec3, Quat } from '@rapierphysicsplugin/shared';
 import type { ShapeRawData } from './types.js';
 import { cloneCollider } from './body-ops.js';
 import { refreshMass } from './mass-ops.js';
-import { applyColliderMaterial, colliderDescFromDescriptor } from '@rapierphysicsplugin/shared';
-import { resolveShape, composePose, rotateVec } from './shape-resolve.js';
+import { applyColliderMaterial, colliderDescFromDescriptor, rotate } from '@rapierphysicsplugin/shared';
+import { resolveShape, composePose } from './shape-resolve.js';
 import { geometryFromShape } from './geometry-ops.js';
 import { packGroups, warnIfHighBits } from './filter-masks.js';
 
@@ -280,7 +280,7 @@ function extendAabb(
     case rapier.ShapeType.Capsule:
     case rapier.ShapeType.Cylinder: {
       const { halfHeight: hh, radius: rad } = shape as RAPIER.Capsule;
-      const axis = rotateVec(r, { x: 0, y: 1, z: 0 });
+      const axis = rotate(r, { x: 0, y: 1, z: 0 });
       const ext = shape.type === rapier.ShapeType.Capsule
         ? (a: number) => Math.abs(a) * hh + rad
         : (a: number) => Math.abs(a) * hh + rad * Math.sqrt(Math.max(0, 1 - a * a));
@@ -292,7 +292,7 @@ function extendAabb(
       if (!geo) return;
       const p = geo.positions;
       for (let i = 0; i < p.length; i += 3) {
-        const v = rotateVec(r, { x: p[i], y: p[i + 1], z: p[i + 2] });
+        const v = rotate(r, { x: p[i], y: p[i + 1], z: p[i + 2] });
         add(v.x + t.x, v.y + t.y, v.z + t.z);
       }
     }

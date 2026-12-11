@@ -30,6 +30,7 @@
     "build": "tsc"
   },
   "devDependencies": {
+    "@babylonjs/core": "^8.0.0",
     "@dimforge/rapier3d-compat": "^0.20.0",
     "typescript": "^5.4.0"
   },
