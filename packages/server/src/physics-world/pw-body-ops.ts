@@ -1,5 +1,6 @@
 import type {
   BodyDescriptor,
+  BodyUpdates,
   Vec3,
   Quat,
   ContainerShapeParams,
@@ -7,7 +8,7 @@ import type {
 import type { PhysicsWorldContext } from './pw-types.js';
 import {
   DEFAULT_CC_SNAP_DISTANCE, applyMassProperties, applyColliderMaterial, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING,
-  colliderDescFromDescriptor, assertIdLength,
+  colliderDescFromDescriptor, assertIdLength, packGroups, applyBodyUpdates,
 } from '@rapierphysicsplugin/shared';
 
 export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): string {
@@ -50,6 +51,7 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
     // Combine rules too: Babylon's defaults (friction minimum, restitution maximum) when unset.
     applyColliderMaterial(rapier, desc, { friction, restitution, frictionCombine, restitutionCombine });
     if (isTrigger) desc.setSensor(true);
+    desc.setCollisionGroups(packGroups(descriptor.filterMembershipMask, descriptor.filterCollideMask));
     desc.setActiveEvents(rapier.ActiveEvents.COLLISION_EVENTS);
   };
 
@@ -115,6 +117,14 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   }
 
   return id;
+}
+
+/** Changes a body's trigger flag or filter masks. Returns false, doing nothing, if there is no such body. */
+export function updateBody(ctx: PhysicsWorldContext, id: string, updates: BodyUpdates): boolean {
+  const colliders = ctx.colliderMap.get(id);
+  if (!colliders) return false;
+  applyBodyUpdates(colliders, updates);
+  return true;
 }
 
 export function removeBody(ctx: PhysicsWorldContext, id: string): void {

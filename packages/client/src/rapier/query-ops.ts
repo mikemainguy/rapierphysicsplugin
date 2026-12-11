@@ -11,11 +11,11 @@ import type {
   ShapeCastResponse, ShapeProximityResponse, PointProximityResponse,
 } from '@rapierphysicsplugin/shared';
 import {
-  isQueryShape, queryShapeFromDescriptor, queryShapeCast, queryShapeProximity, queryPointProximity, rotate, multiplyQuat,
+  isQueryShape, queryShapeFromDescriptor, queryShapeCast, queryShapeProximity, queryPointProximity, rotate, multiplyQuat, groupsInteract, packGroups,
 } from '@rapierphysicsplugin/shared';
 import type { RapierPluginState } from './types.js';
 import { instanceIndexOf } from './body-ops.js';
-import { groupsInteract, packGroups, warnIfHighBits } from './filter-masks.js';
+import { warnIfHighBits } from './filter-masks.js';
 
 function findBodyForColliderHandle(state: RapierPluginState, handle: number): { body: PhysicsBody; shape: PhysicsShape } | null {
   const body = state.colliderHandleToBody.get(handle);

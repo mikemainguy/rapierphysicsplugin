@@ -200,6 +200,10 @@ export class PhysicsServer {
         room.removeBody(message.bodyId);
         break;
 
+      case MessageType.UPDATE_BODY:
+        this.attempt(conn, () => room.updateBody(message.bodyId, message.updates, conn.id));
+        break;
+
       case MessageType.START_SIMULATION:
         room.startSimulation();
         break;

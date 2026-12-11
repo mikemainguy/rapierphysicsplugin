@@ -17,7 +17,8 @@ import { refreshMass } from './mass-ops.js';
 import { applyColliderMaterial, colliderDescFromDescriptor, rotate } from '@rapierphysicsplugin/shared';
 import { resolveShape, composePose } from './shape-resolve.js';
 import { geometryFromShape } from './geometry-ops.js';
-import { packGroups, warnIfHighBits } from './filter-masks.js';
+import { warnIfHighBits } from './filter-masks.js';
+import { packGroups } from '@rapierphysicsplugin/shared';
 
 export function initShape(state: RapierPluginState, shape: PhysicsShape, type: PhysicsShapeType, options: PhysicsShapeParameters): void {
   let colliderDesc: RAPIER.ColliderDesc | null = null;

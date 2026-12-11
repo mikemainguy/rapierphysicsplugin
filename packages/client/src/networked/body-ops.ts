@@ -13,6 +13,7 @@ import type {
 } from '@babylonjs/core';
 import type {
   BodyDescriptor,
+  BodyUpdates,
   ShapeDescriptor,
   ContainerChildShape,
 } from '@rapierphysicsplugin/shared';
@@ -194,6 +195,21 @@ export function onRemoveBody(state: NetworkedPluginState, body: PhysicsBody): vo
   }
 }
 
+/**
+ * Tells the server about a trigger or filter-mask change to a shape whose body
+ * it already has. Before that the body's descriptor carries the values, and a
+ * change that came from the server is not sent back.
+ */
+export function sendBodyUpdate(state: NetworkedPluginState, shape: PhysicsShape, updates: BodyUpdates): void {
+  if (state.remoteBodyCreationIds.size > 0) return;
+  const body = state.shapeToBody.get(shape);
+  const bodyId = body && state.bodyToId.get(body);
+  if (!bodyId) return;
+  const waiting = state.pendingDescriptors.get(shape);
+  if (waiting && !waiting.sent) return;
+  state.syncClient.updateBody(bodyId, updates);
+}
+
 export function buildDescriptor(
   state: NetworkedPluginState,
   body: PhysicsBody,
@@ -232,6 +248,9 @@ export function buildDescriptor(
     restitutionCombine: material.restitutionCombine,
     // Without this the server builds a solid body: water regions become floors.
     isTrigger: state.triggerShapes.has(shape) || undefined,
+    // Sent only when set: unset means every group, on the server too.
+    filterMembershipMask: state.shapeFilterMembership.get(shape),
+    filterCollideMask: state.shapeFilterCollide.get(shape),
     ownerId: owned ? (state.syncClient.getClientId() ?? '__self__') : undefined,
   };
 }

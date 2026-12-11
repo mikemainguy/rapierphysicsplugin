@@ -99,6 +99,7 @@ export class NetworkedRapierPlugin extends RapierPlugin {
 
     this.syncClient.onBodyAdded((d) => remoteOps.handleBodyAdded(this, d));
     this.syncClient.onBodyRemoved((id) => remoteOps.handleBodyRemoved(this, id));
+    this.syncClient.onBodyUpdated((id, updates) => remoteOps.handleBodyUpdated(this, id, updates));
     this.syncClient.onMeshBinary((msg) => meshOps.handleMeshBinaryReceived(this, msg));
     this.syncClient.onGeometryDef((data) => meshOps.handleGeometryDefReceived(this, data));
     this.syncClient.onMeshRef((data) => meshOps.handleMeshRefReceived(this, data));
@@ -141,6 +142,23 @@ export class NetworkedRapierPlugin extends RapierPlugin {
   setShape(body: PhysicsBody, shape: Nullable<PhysicsShape>): void {
     super.setShape(body, shape);
     bodyOps.onSetShape(this, body, shape, (b, id) => this.sendMeshBinaryForBody(b, id));
+  }
+
+  // --- Triggers and filter masks: the server simulates, so changes go to it ---
+
+  setTrigger(shape: PhysicsShape, isTrigger: boolean): void {
+    super.setTrigger(shape, isTrigger);
+    bodyOps.sendBodyUpdate(this, shape, { isTrigger });
+  }
+
+  setShapeFilterMembershipMask(shape: PhysicsShape, membershipMask: number): void {
+    super.setShapeFilterMembershipMask(shape, membershipMask);
+    bodyOps.sendBodyUpdate(this, shape, { filterMembershipMask: membershipMask });
+  }
+
+  setShapeFilterCollideMask(shape: PhysicsShape, collideMask: number): void {
+    super.setShapeFilterCollideMask(shape, collideMask);
+    bodyOps.sendBodyUpdate(this, shape, { filterCollideMask: collideMask });
   }
 
   sendMeshBinaryForBody(body: PhysicsBody, bodyId: string): void {

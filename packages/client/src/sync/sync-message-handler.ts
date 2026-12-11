@@ -189,6 +189,10 @@ function handleServerMessage(message: ServerMessage, ctx: MessageHandlerContext)
       for (const cb of callbacks.bodyRemoved) cb(message.bodyId);
       break;
 
+    case MessageType.UPDATE_BODY:
+      for (const cb of callbacks.bodyUpdated) cb(message.bodyId, message.updates);
+      break;
+
     case MessageType.SIMULATION_STARTED: {
       state.simulationRunning = true;
       reconciler.clear();

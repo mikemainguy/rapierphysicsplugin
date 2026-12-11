@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { defaultLogger, type Logger } from '../logger.js';
 import type {
   BodyDescriptor,
+  BodyUpdates,
   BodyState,
   FluidSettings,
   BodyFluidSettings,
@@ -23,6 +24,7 @@ import type { PhysicsWorldContext } from './pw-types.js';
 import {
   addBody as addBodyFn,
   removeBody as removeBodyFn,
+  updateBody as updateBodyFn,
   applyForce as applyForceFn,
   applyImpulse as applyImpulseFn,
   setBodyVelocity as setBodyVelocityFn,
@@ -112,6 +114,8 @@ export class PhysicsWorld {
 
   addBody(descriptor: BodyDescriptor): string { return addBodyFn(this.ctx, descriptor); }
   removeBody(id: string): void { removeBodyFn(this.ctx, id); }
+  /** Changes a body's trigger flag or filter masks; false if there is no such body. */
+  updateBody(id: string, updates: BodyUpdates): boolean { return updateBodyFn(this.ctx, id, updates); }
   applyForce(id: string, force: Vec3, point?: Vec3): void { applyForceFn(this.ctx, id, force, point); }
   applyImpulse(id: string, impulse: Vec3, point?: Vec3): void { applyImpulseFn(this.ctx, id, impulse, point); }
   /** A kinematic body keeps moving at this velocity, as an ANIMATED body does in Havok. */

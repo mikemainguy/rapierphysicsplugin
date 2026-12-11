@@ -1,5 +1,6 @@
 import type {
   BodyDescriptor,
+  BodyUpdates,
   BodyState,
   ClientInput,
   CollisionEventData,
@@ -27,6 +28,7 @@ export enum MessageType {
   BODY_EVENT = 'body_event',
   ADD_BODY = 'add_body',
   REMOVE_BODY = 'remove_body',
+  UPDATE_BODY = 'update_body',
   CREATE_ROOM = 'create_room',
   ROOM_CREATED = 'room_created',
   START_SIMULATION = 'start_simulation',
@@ -76,6 +78,17 @@ export interface AddBodyMessage {
 export interface RemoveBodyMessage {
   type: MessageType.REMOVE_BODY;
   bodyId: string;
+}
+
+/**
+ * A change to a body after it was added: whether it is a trigger, and its
+ * collision filter masks. The server applies it and passes it on to the other
+ * clients. Servers before 1.0.24 ignore it.
+ */
+export interface UpdateBodyMessage {
+  type: MessageType.UPDATE_BODY;
+  bodyId: string;
+  updates: BodyUpdates;
 }
 
 export interface CreateRoomMessage {
@@ -225,6 +238,7 @@ export type ClientMessage =
   | ClientInputMessage
   | AddBodyMessage
   | RemoveBodyMessage
+  | UpdateBodyMessage
   | CreateRoomMessage
   | StartSimulationMessage
   | BodyEventMessage
@@ -247,6 +261,7 @@ export type ServerMessage =
   | ErrorMessage
   | AddBodyMessage
   | RemoveBodyMessage
+  | UpdateBodyMessage
   | BodyEventMessage
   | AddConstraintMessage
   | RemoveConstraintMessage

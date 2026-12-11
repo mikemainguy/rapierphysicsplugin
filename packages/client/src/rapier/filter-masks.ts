@@ -8,16 +8,6 @@ import type { RapierPluginState } from './types.js';
 
 const LOW = 0xFFFF;
 
-/** Rapier's packed interaction groups for a pair of Babylon masks (default: every group). */
-export function packGroups(membership: number = LOW, collide: number = LOW): number {
-  return ((membership & LOW) << 16) | (collide & LOW);
-}
-
-/** Rapier's test for two packed interaction groups. */
-export function groupsInteract(a: number, b: number): boolean {
-  return ((a >>> 16) & b & LOW) !== 0 && ((b >>> 16) & a & LOW) !== 0;
-}
-
 /**
  * Whether dropping bits 16–31 changes what a mask means. It does when the mask
  * picks out some of those groups, or only those groups. A mask with all of

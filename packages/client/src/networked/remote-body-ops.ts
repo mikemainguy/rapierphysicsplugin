@@ -11,6 +11,7 @@ import {
 } from '@babylonjs/core';
 import type {
   BodyDescriptor,
+  BodyUpdates,
   BoxShapeParams,
   SphereShapeParams,
   CapsuleShapeParams,
@@ -40,6 +41,7 @@ export function createRemoteBody(state: NetworkedPluginState, descriptor: BodyDe
 
       const shape = createShapeFromDescriptor(state, descriptor, mesh);
       if (shape) {
+        applyBodyUpdatesToShape(shape, descriptor);
         body.shape = shape;
       }
 
@@ -50,6 +52,25 @@ export function createRemoteBody(state: NetworkedPluginState, descriptor: BodyDe
     } finally {
       state.remoteBodyCreationIds.delete(descriptor.id);
     }
+  }
+}
+
+/** Sets what a descriptor or an update says on a local shape, through Babylon so the shape's getters agree. */
+function applyBodyUpdatesToShape(shape: PhysicsShape, updates: BodyUpdates): void {
+  if (updates.isTrigger !== undefined) shape.isTrigger = updates.isTrigger;
+  if (updates.filterMembershipMask !== undefined) shape.filterMembershipMask = updates.filterMembershipMask;
+  if (updates.filterCollideMask !== undefined) shape.filterCollideMask = updates.filterCollideMask;
+}
+
+/** Another client changed a body's trigger flag or filter masks: the local copy follows, and nothing is sent back. */
+export function handleBodyUpdated(state: NetworkedPluginState, bodyId: string, updates: BodyUpdates): void {
+  const shape = state.idToBody.get(bodyId)?.shape;
+  if (!shape) return;
+  state.remoteBodyCreationIds.add(bodyId);
+  try {
+    applyBodyUpdatesToShape(shape, updates);
+  } finally {
+    state.remoteBodyCreationIds.delete(bodyId);
   }
 }
 

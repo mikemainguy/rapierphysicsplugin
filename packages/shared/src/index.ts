@@ -8,6 +8,7 @@ export * from './mass-properties.js';
 export * from './joints.js';
 export * from './kinematics.js';
 export * from './math.js';
+export * from './collision-groups.js';
 export * from './simulation-step.js';
 export * from './rapier-shapes.js';
 export * from './queries.js';

@@ -1,6 +1,7 @@
 import type {
   SetFluidMessage,
   BodyDescriptor,
+  BodyUpdates,
   ConstraintDescriptor,
   ConstraintUpdates,
   RoomSnapshot,
@@ -25,6 +26,7 @@ import type {
   StateUpdateCallback,
   BodyAddedCallback,
   BodyRemovedCallback,
+  BodyUpdatedCallback,
   SimulationStartedCallback,
   CollisionEventsCallback,
   ConstraintAddedCallback,
@@ -246,6 +248,12 @@ export class PhysicsSyncClient {
     this.send({ type: MessageType.SET_FLUID, ...message } as SetFluidMessage);
   }
 
+  /** Changes a body's trigger flag or collision filter masks on the server, which tells the other clients. */
+  updateBody(bodyId: string, updates: BodyUpdates): void {
+    if (!this.ws) return;
+    this.send({ type: MessageType.UPDATE_BODY, bodyId, updates });
+  }
+
   updateConstraint(constraintId: string, updates: ConstraintUpdates): void {
     if (!this.ws) return;
     this.send({ type: MessageType.UPDATE_CONSTRAINT, constraintId, updates });
@@ -256,6 +264,8 @@ export class PhysicsSyncClient {
   onStateUpdate(callback: StateUpdateCallback): void { this.callbacks.onStateUpdate(callback); }
   onBodyAdded(callback: BodyAddedCallback): void { this.callbacks.onBodyAdded(callback); }
   onBodyRemoved(callback: BodyRemovedCallback): void { this.callbacks.onBodyRemoved(callback); }
+  /** Another client changed a body's trigger flag or filter masks. */
+  onBodyUpdated(callback: BodyUpdatedCallback): void { this.callbacks.onBodyUpdated(callback); }
   onSimulationStarted(callback: SimulationStartedCallback): void { this.callbacks.onSimulationStarted(callback); }
   onCollisionEvents(callback: CollisionEventsCallback): void { this.callbacks.onCollisionEvents(callback); }
   onConstraintAdded(callback: ConstraintAddedCallback): void { this.callbacks.onConstraintAdded(callback); }

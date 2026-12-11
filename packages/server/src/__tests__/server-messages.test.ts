@@ -184,6 +184,7 @@ describe('PhysicsServer message handling', () => {
     it.each([
       ['ADD_BODY', { type: MessageType.ADD_BODY, body: box('x') }],
       ['REMOVE_BODY', { type: MessageType.REMOVE_BODY, bodyId: 'x' }],
+      ['UPDATE_BODY', { type: MessageType.UPDATE_BODY, bodyId: 'x', updates: { isTrigger: true } }],
       ['START_SIMULATION', { type: MessageType.START_SIMULATION }],
       ['ADD_CONSTRAINT', { type: MessageType.ADD_CONSTRAINT, constraint: { id: 'c', type: 'lock', bodyIdA: 'a', bodyIdB: 'b' } }],
       ['SHAPE_CAST_REQUEST', { type: MessageType.SHAPE_CAST_REQUEST, request: { queryId: 1, shape: { type: 'sphere', params: { radius: 1 } }, startPosition: { x: 0, y: 0, z: 0 }, endPosition: { x: 1, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } } }],
@@ -285,6 +286,102 @@ describe('PhysicsServer message handling', () => {
       await b.waitFor(MessageType.ADD_BODY);
       b.send({ type: MessageType.REMOVE_BODY, bodyId: 'b1' });
       expect(await a.waitFor(MessageType.REMOVE_BODY)).toMatchObject({ bodyId: 'b1' });
+    });
+
+    describe('UPDATE_BODY', () => {
+      type Updated = { type: MessageType.UPDATE_BODY; bodyId: string; updates: Record<string, unknown> } & ServerMessage;
+      /** The server's collider for a body: sensor flag and its groups as [membership, collide]. */
+      const collider = (id: string) => {
+        const world = server.getRoomManager().getRoom('room')!.physicsWorld as unknown as { ctx: { colliderMap: Map<string, RAPIER.Collider[]> } };
+        const c = world.ctx.colliderMap.get(id)![0];
+        return { sensor: c.isSensor(), membership: c.collisionGroups() >>> 16, collide: c.collisionGroups() & 0xFFFF };
+      };
+
+      it('masks and isTrigger in ADD_BODY are applied; without them a body is in every group and solid', async () => {
+        const { a, b } = await twoInRoom();
+        a.send({ type: MessageType.ADD_BODY, body: box('plain') });
+        a.send({ type: MessageType.ADD_BODY, body: box('set', { isTrigger: true, filterMembershipMask: 0b0100, filterCollideMask: 0x12340003 }) });
+        await b.waitFor(MessageType.ADD_BODY, (m: ServerMessage) => (m as { body: BodyDescriptor }).body.id === 'set');
+        expect(collider('plain')).toEqual({ sensor: false, membership: 0xFFFF, collide: 0xFFFF });
+        expect(collider('set')).toEqual({ sensor: true, membership: 0b0100, collide: 0x0003 }); // bits 0-15 only
+      });
+
+      it('changes the body, is passed on to the other clients and not back to the sender', async () => {
+        const { a, b } = await twoInRoom();
+        a.send({ type: MessageType.ADD_BODY, body: box('b1', { filterMembershipMask: 0b01 }) });
+        await b.waitFor(MessageType.ADD_BODY);
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates: { isTrigger: true, filterCollideMask: 0b10 } });
+        const atB = await b.waitFor<Updated>(MessageType.UPDATE_BODY);
+        expect(atB).toMatchObject({ bodyId: 'b1', updates: { isTrigger: true, filterCollideMask: 0b10 } });
+        expect(collider('b1')).toEqual({ sensor: true, membership: 0b01, collide: 0b10 }); // the membership it was added with is kept
+        await a.settle();
+        expect(a.count(MessageType.UPDATE_BODY)).toBe(0);
+
+        b.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates: { isTrigger: false } });
+        await a.waitFor<Updated>(MessageType.UPDATE_BODY);
+        expect(collider('b1')).toEqual({ sensor: false, membership: 0b01, collide: 0b10 });
+      });
+
+      it('a client that joins later gets the body as it is now', async () => {
+        const { a, b } = await twoInRoom();
+        a.send({ type: MessageType.ADD_BODY, body: box('b1') });
+        await b.waitFor(MessageType.ADD_BODY);
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates: { isTrigger: true, filterMembershipMask: 0b100 } });
+        await b.waitFor(MessageType.UPDATE_BODY);
+        const late = await client();
+        late.send({ type: MessageType.JOIN_ROOM, roomId: 'room' });
+        const joined = await late.waitFor<{ bodies?: BodyDescriptor[] } & ServerMessage>(MessageType.ROOM_JOINED);
+        expect(joined.bodies).toEqual([{ ...box('b1'), isTrigger: true, filterMembershipMask: 0b100 }]);
+      });
+
+      it('restarting the simulation puts an initial body back as the room was created', async () => {
+        const { a, b } = await twoInRoom('room', [box('floor', { filterMembershipMask: 0b01 })]);
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'floor', updates: { isTrigger: true, filterMembershipMask: 0b10 } });
+        await b.waitFor(MessageType.UPDATE_BODY);
+        expect(collider('floor')).toEqual({ sensor: true, membership: 0b10, collide: 0xFFFF });
+        a.send({ type: MessageType.START_SIMULATION });
+        const started = await b.waitFor<{ bodies?: BodyDescriptor[] } & ServerMessage>(MessageType.SIMULATION_STARTED);
+        expect(started.bodies).toEqual([box('floor', { filterMembershipMask: 0b01 })]);
+        expect(collider('floor')).toEqual({ sensor: false, membership: 0b01, collide: 0xFFFF });
+      });
+
+      it.each([
+        ['a mask that is not a number', { filterMembershipMask: 'all' }, /filterMembershipMask must be an integer/],
+        ['a mask that is not whole', { filterCollideMask: 1.5 }, /filterCollideMask must be an integer/],
+        ['isTrigger that is not a boolean', { isTrigger: 1 }, /isTrigger must be true or false/],
+        ['updates that are not an object', 'solid', /must be an object/],
+      ])('%s is refused with an error to the sender, and nothing changes', async (_label, updates, message) => {
+        const { a, b } = await twoInRoom();
+        a.send({ type: MessageType.ADD_BODY, body: box('b1') });
+        await b.waitFor(MessageType.ADD_BODY);
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates } as unknown as ClientMessage);
+        const err = await a.waitFor<{ message: string } & ServerMessage>(MessageType.ERROR);
+        expect(err.message).toMatch(message);
+        await b.settle();
+        expect(b.count(MessageType.UPDATE_BODY)).toBe(0);
+        expect(collider('b1')).toEqual({ sensor: false, membership: 0xFFFF, collide: 0xFFFF });
+      });
+
+      it('an update for a body the room does not have is ignored: no error, nothing passed on', async () => {
+        const { a, b } = await twoInRoom();
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'gone', updates: { isTrigger: true } });
+        await a.settle(100);
+        expect(a.received.filter((m) => m.type === MessageType.ERROR)).toEqual([]);
+        expect(b.count(MessageType.UPDATE_BODY)).toBe(0);
+      });
+
+      it('unknown fields are dropped before the update is stored or passed on', async () => {
+        const { a, b } = await twoInRoom();
+        a.send({ type: MessageType.ADD_BODY, body: box('b1') });
+        await b.waitFor(MessageType.ADD_BODY);
+        a.send({ type: MessageType.UPDATE_BODY, bodyId: 'b1', updates: { isTrigger: true, id: 'other', motionType: 'dynamic' } } as unknown as ClientMessage);
+        const atB = await b.waitFor<Updated>(MessageType.UPDATE_BODY);
+        expect(atB.updates).toEqual({ isTrigger: true });
+        const late = await client();
+        late.send({ type: MessageType.JOIN_ROOM, roomId: 'room' });
+        const joined = await late.waitFor<{ bodies?: BodyDescriptor[] } & ServerMessage>(MessageType.ROOM_JOINED);
+        expect(joined.bodies).toEqual([{ ...box('b1'), isTrigger: true }]);
+      });
     });
 
     it('adding a body id twice is a no-op', async () => {

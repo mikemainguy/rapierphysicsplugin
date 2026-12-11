@@ -56,6 +56,8 @@ describe('NetworkedRapierPlugin', () => {
       joinRoom: vi.fn().mockResolvedValue({ tick: 0, timestamp: 0, bodies: [] }),
       onBodyAdded: vi.fn(),
       onBodyRemoved: vi.fn(),
+      onBodyUpdated: vi.fn(),
+      updateBody: vi.fn(),
       onMeshBinary: vi.fn(),
       onGeometryDef: vi.fn(),
       onMeshRef: vi.fn(),
@@ -123,6 +125,7 @@ describe('NetworkedRapierPlugin', () => {
 
       expect(plugin.syncClient.onBodyAdded).toHaveBeenCalledOnce();
       expect(plugin.syncClient.onBodyRemoved).toHaveBeenCalledOnce();
+      expect(plugin.syncClient.onBodyUpdated).toHaveBeenCalledOnce();
       expect(plugin.syncClient.onMeshBinary).toHaveBeenCalledOnce();
       expect(plugin.syncClient.onGeometryDef).toHaveBeenCalledOnce();
       expect(plugin.syncClient.onMeshRef).toHaveBeenCalledOnce();

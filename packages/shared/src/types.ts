@@ -102,6 +102,13 @@ export interface CharacterControllerConfig {
   snapDistance?: number;
 }
 
+/** What can be changed on a body after it was added (the UPDATE_BODY message). Unset fields keep their value. */
+export interface BodyUpdates {
+  isTrigger?: boolean;
+  filterMembershipMask?: number;
+  filterCollideMask?: number;
+}
+
 export interface BodyDescriptor {
   id: string;
   shape: ShapeDescriptor;
@@ -127,6 +134,13 @@ export interface BodyDescriptor {
   /** How restitution combines with the other body's (CombineMode); default maximum. */
   restitutionCombine?: number;
   isTrigger?: boolean;
+  /**
+   * Collision filter masks, as Babylon's shape.filterMembershipMask and
+   * filterCollideMask: the groups the body is in, and the groups it collides
+   * with. Bits 0–15 are used. Default: every group. Absent from clients before 1.0.24.
+   */
+  filterMembershipMask?: number;
+  filterCollideMask?: number;
   characterController?: CharacterControllerConfig;
   /**
    * Optional owner client ID. When set, the body is automatically removed from

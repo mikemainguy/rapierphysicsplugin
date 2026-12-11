@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
   SetFluidMessage,
   BodyDescriptor,
+  BodyUpdates,
   CollisionEventData,
   ConstraintDescriptor,
   ConstraintUpdates,
@@ -13,6 +14,7 @@ import type {
 } from '@rapierphysicsplugin/shared';
 import {
   validFluidSettings,
+  validBodyUpdates,
   validBodyFluidSettings,
   BROADCAST_INTERVAL,
   MessageType,
@@ -169,6 +171,24 @@ export class Room {
       type: MessageType.REMOVE_BODY,
       bodyId,
     }));
+  }
+
+  /**
+   * Changes a body's trigger flag or collision filter masks, and tells every
+   * client but `exceptClientId` (the one that asked). Clients that join later
+   * get the body as it is now. Throws a RangeError if the updates are not
+   * valid; an unknown body is ignored.
+   */
+  updateBody(bodyId: string, updates: BodyUpdates, exceptClientId?: string): void {
+    const valid = validBodyUpdates(updates);
+    if (!this.physicsWorld.updateBody(bodyId, valid)) return;
+    const stored = this.activeBodies.get(bodyId);
+    // A copy: the descriptor may also be one of the room's initial bodies, which a restart goes back to.
+    if (stored) this.activeBodies.set(bodyId, { ...stored, ...valid });
+    const message = encodeMessage({ type: MessageType.UPDATE_BODY, bodyId, updates: valid });
+    for (const [clientId, client] of this.clients) {
+      if (clientId !== exceptClientId) client.send(message);
+    }
   }
 
   /** Returns the client ID that owns this body, or `undefined` if unowned. */
