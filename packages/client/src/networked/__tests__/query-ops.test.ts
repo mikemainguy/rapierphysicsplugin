@@ -12,13 +12,12 @@ import {
   shapeProximityAsync,
   pointProximityAsync,
 } from '../query-ops.js';
+import { makeNetworkedState } from '../../__tests__/mocks.js';
 
 // --- Helpers ---
 
 function makeState(overrides: Partial<NetworkedPluginState> = {}): NetworkedPluginState {
-  return {
-    bodyToId: new Map(),
-    idToBody: new Map(),
+  return makeNetworkedState({
     syncClient: {
       sendInput: vi.fn(),
       shapeCastQuery: vi.fn(),
@@ -26,7 +25,7 @@ function makeState(overrides: Partial<NetworkedPluginState> = {}): NetworkedPlug
       pointProximityQuery: vi.fn(),
     } as any,
     ...overrides,
-  } as any;
+  });
 }
 
 function v3(x: number, y: number, z: number) {

@@ -10,6 +10,7 @@ import {
   handleTextureDefReceived,
   createTextureFromCache,
 } from '../mesh-ops.js';
+import { makeNetworkedState } from '../../__tests__/mocks.js';
 
 // --- Mocks for @babylonjs/core ---
 
@@ -96,7 +97,7 @@ import {
 // --- Helpers ---
 
 function makeState(overrides: Partial<NetworkedPluginState> = {}): NetworkedPluginState {
-  return {
+  return makeNetworkedState({
     syncClient: {
       sendGeometryDef: vi.fn(),
       sendMeshRef: vi.fn(),
@@ -105,17 +106,8 @@ function makeState(overrides: Partial<NetworkedPluginState> = {}): NetworkedPlug
       sendTextureDef: vi.fn(),
     } as any,
     scene: { name: 'mock-scene' } as any,
-    bodyToId: new Map(),
-    idToBody: new Map(),
-    geometryCache: new Map(),
-    sentGeometryHashes: new Set(),
-    materialCache: new Map(),
-    textureCache: new Map(),
-    sentMaterialHashes: new Set(),
-    sentTextureHashes: new Set(),
-    textureObjectUrls: new Map(),
     ...overrides,
-  } as any;
+  });
 }
 
 function makeMockMesh(opts: {

@@ -17,68 +17,7 @@ import {
   getLinearVelocityToRef,
 } from '../body-ops.js';
 
-// --- Mocks ---
-
-class MockVector3 {
-  constructor(public x = 0, public y = 0, public z = 0) {}
-}
-
-class MockQuaternion {
-  constructor(public x = 0, public y = 0, public z = 0, public w = 1) {}
-}
-
-let handleCounter = 100;
-
-function makeMockRigidBody(overrides: Record<string, any> = {}) {
-  return {
-    handle: handleCounter++,
-    translation: vi.fn(() => ({ x: 1, y: 2, z: 3 })),
-    rotation: vi.fn(() => ({ x: 0, y: 0, z: 0, w: 1 })),
-    linvel: vi.fn(() => ({ x: 0, y: 0, z: 0 })),
-    angvel: vi.fn(() => ({ x: 0, y: 0, z: 0 })),
-    mass: vi.fn(() => 1),
-    localCom: vi.fn(() => ({ x: 0, y: 0, z: 0 })),
-    principalInertia: vi.fn(() => ({ x: 1, y: 1, z: 1 })),
-    principalInertiaLocalFrame: vi.fn(() => ({ x: 0, y: 0, z: 0, w: 1 })),
-    enableCcd: vi.fn(),
-    setTranslation: vi.fn(),
-    setRotation: vi.fn(),
-    setLinvel: vi.fn(),
-    setAngvel: vi.fn(),
-    setLinearDamping: vi.fn(),
-    linearDamping: vi.fn(() => 0.5),
-    setAngularDamping: vi.fn(),
-    angularDamping: vi.fn(() => 0),
-    setAdditionalMassProperties: vi.fn(),
-    recomputeMassPropertiesFromColliders: vi.fn(),
-    applyImpulseAtPoint: vi.fn(),
-    applyTorqueImpulse: vi.fn(),
-    addForceAtPoint: vi.fn(),
-    addTorque: vi.fn(),
-    setGravityScale: vi.fn(),
-    gravityScale: vi.fn(() => 1),
-    setBodyType: vi.fn(),
-    isDynamic: vi.fn(() => true),
-    isKinematic: vi.fn(() => false),
-    isFixed: vi.fn(() => false),
-    setNextKinematicTranslation: vi.fn(),
-    setNextKinematicRotation: vi.fn(),
-    ...overrides,
-  } as any;
-}
-
-function makeBjsVector3(x = 0, y = 0, z = 0) {
-  return { x, y, z, set: vi.fn(), clone: () => makeBjsVector3(x, y, z) } as any;
-}
-
-function makeMockBody(name: string) {
-  return {
-    transformNode: { name, position: makeBjsVector3(), rotationQuaternion: null as any },
-    _pluginData: {},
-    _pluginDataInstances: undefined as any,
-    shape: null,
-  } as any;
-}
+import { makeBjsVector3, makeMockBody, makeMockRigidBody, makeRapierState as makeState } from '../../__tests__/mocks.js';
 
 function makeIdentityMatrix(px: number, py: number, pz: number): Float32Array {
   // Column-major 4x4 identity with translation
@@ -110,81 +49,12 @@ function makeMockMesh(positions: Array<[number, number, number]>) {
   } as any;
 }
 
-function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginState {
-  return {
-    rapier: {
-      RigidBodyDesc: {
-        dynamic: vi.fn(() => { const d: any = { setTranslation: vi.fn(), setRotation: vi.fn() }; d.setAngularDamping = vi.fn(() => d); return d; }),
-        fixed: vi.fn(() => { const d: any = { setTranslation: vi.fn(), setRotation: vi.fn() }; d.setAngularDamping = vi.fn(() => d); return d; }),
-        kinematicPositionBased: vi.fn(() => { const d: any = { setTranslation: vi.fn(), setRotation: vi.fn() }; d.setAngularDamping = vi.fn(() => d); return d; }),
-      },
-      RigidBodyType: { Dynamic: 0, Fixed: 1, KinematicPositionBased: 2 },
-      Vector3: MockVector3,
-      Quaternion: MockQuaternion,
-    } as any,
-    defaultDensity: 1000,
-    massRatioWarning: false,
-    massRatioWarned: false,
-    materialWarnings: false,
-    combineModeWarned: false,
-    staticFrictionWarned: false,
-    fluidMedium: null,
-    fluidRegions: new Map(),
-    fluidBodies: new Map(),
-    forcedBodies: new Set(),
-    kinematicVelocities: new Map(),
-    pendingColliders: new Map(),
-    colliderDensity: new Map(),
-    userMassProps: new WeakMap(),
-    massCache: new WeakMap(),
-    world: {
-      createRigidBody: vi.fn(() => makeMockRigidBody()),
-      removeRigidBody: vi.fn(),
-      createCollider: vi.fn(),
-      removeCollider: vi.fn(),
-    } as any,
-    bodyToRigidBody: new Map(),
-    bodyToColliders: new Map(),
-    shapeToColliderDesc: new Map(),
-    shapeTypeMap: new Map(),
-    shapeMaterialMap: new Map(),
-    shapeDensityMap: new Map(),
-    shapeFilterMembership: new Map(),
-    shapeFilterCollide: new Map(),
-    shapeRawData: new Map(),
-    bodyCollisionObservables: new Map(),
-    bodyCollisionEndedObservables: new Map(),
-    constraintToJoint: new Map(),
-    constraintBodies: new Map(),
-    constraintAxisState: new Map(),
-    constraintDescriptors: new Map(),
-    collisionCallbackEnabled: new Set(),
-    collisionEndedCallbackEnabled: new Set(),
-    triggerShapes: new Set(),
-    bodyIdToPhysicsBody: new Map(),
-    bodyToId: new Map(),
-    bodyToShape: new Map(),
-    shapeToBody: new Map(),
-    compoundChildren: new Map(),
-    bodyEventMask: new Map(),
-    colliderHandleToBody: new Map(),
-    bodyToInstanceRigidBodies: new Map(),
-    bodyToInstanceColliders: new Map(),
-    activeCollisionPairs: new Set(),
-    onCollisionObservable: { notifyObservers: vi.fn() } as any,
-    onCollisionEndedObservable: { notifyObservers: vi.fn() } as any,
-    onTriggerCollisionObservable: { notifyObservers: vi.fn() } as any,
-    ...overrides,
-  };
-}
-
 // --- Tests ---
 
 describe('initBodyInstances', () => {
   let state: RapierPluginState;
 
   beforeEach(() => {
-    handleCounter = 100;
     state = makeState();
   });
 
@@ -621,7 +491,6 @@ describe('updateBodyInstances', () => {
   let state: RapierPluginState;
 
   beforeEach(() => {
-    handleCounter = 100;
     state = makeState();
   });
 

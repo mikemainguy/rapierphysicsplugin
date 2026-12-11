@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { makeMockRapier as makeRapier } from '../../__tests__/mocks.js';
 
 vi.mock('@babylonjs/core', () => {
   class Vector3 {
@@ -15,22 +16,6 @@ vi.mock('@babylonjs/core', () => {
 });
 
 vi.mock('@dimforge/rapier3d-compat', () => ({}));
-
-function makeRapier() {
-  return {
-    Vector3: class { constructor(public x = 0, public y = 0, public z = 0) {} },
-    Quaternion: class { constructor(public x = 0, public y = 0, public z = 0, public w = 1) {} },
-    World: class {
-      gravity = { x: 0, y: -9.81, z: 0 };
-      timestep = 1 / 60;
-      step = vi.fn();
-      free = vi.fn();
-    },
-    EventQueue: class {
-      free = vi.fn();
-    },
-  } as any;
-}
 
 describe('RapierPlugin migration API', () => {
   let RapierPlugin: any;

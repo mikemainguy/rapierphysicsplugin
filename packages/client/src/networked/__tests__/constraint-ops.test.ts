@@ -27,6 +27,7 @@ import {
 } from '../constraint-ops.js';
 import { ManagedJoint } from '@rapierphysicsplugin/shared';
 import { buildConstraintDescriptor } from '../../rapier/constraint-ops.js';
+import { makeNetworkedState } from '../../__tests__/mocks.js';
 
 function makeJointMock() {
   return {
@@ -41,26 +42,19 @@ function makeJointMock() {
 }
 
 function makeState(overrides: Record<string, unknown> = {}): any {
-  return {
-    bodyToId: new Map(),
-    idToBody: new Map(),
-    bodyToRigidBody: new Map(),
-    constraintToNetId: new Map(),
-    constraintToJoint: new Map(),
-    localConstraintIds: new Set(),
-    remoteConstraintJoints: new Map(),
-    rapier: {},
+  return makeNetworkedState({
+    rapier: {} as any,
     world: {
       createImpulseJoint: vi.fn().mockReturnValue(makeJointMock()),
       removeImpulseJoint: vi.fn(),
-    },
+    } as any,
     syncClient: {
       addConstraint: vi.fn(),
       removeConstraint: vi.fn(),
       updateConstraint: vi.fn(),
-    },
+    } as any,
     ...overrides,
-  };
+  });
 }
 
 beforeEach(() => {

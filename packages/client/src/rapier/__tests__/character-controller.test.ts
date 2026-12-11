@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CharacterSupportedState } from '../character-controller.js';
+import { makeRapierState } from '../../__tests__/mocks.js';
 
 // --- Mock @babylonjs/core ---
 
@@ -120,6 +121,7 @@ function makePlugin() {
   const collider = { handle: 999 };
 
   const plugin = {
+    ...makeRapierState(),
     rapier: {
       Vector3: class { constructor(public x = 0, public y = 0, public z = 0) {} },
       RigidBodyDesc: {
@@ -141,9 +143,6 @@ function makePlugin() {
       step: vi.fn(),
       timestep: 1 / 60,
     } as any,
-    colliderHandleToBody: new Map(),
-    pendingColliders: new Map(),
-    bodyToRigidBody: new Map(),
   } as any;
 
   return { plugin, ctrl, rigidBody, collider };

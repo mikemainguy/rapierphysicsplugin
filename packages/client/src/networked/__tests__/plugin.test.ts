@@ -1,75 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PhysicsMotionType, PhysicsShapeType } from '@babylonjs/core';
 import { RapierPlugin } from '../../rapier/plugin.js';
 import { NetworkedRapierPlugin } from '../plugin.js';
+import { MockQuaternion, MockVector3, makeMockBody as mockBody, makeMockRapier } from '../../__tests__/mocks.js';
 
-// --- Minimal mocks ---
-
-class MockVector3 {
-  constructor(public x = 0, public y = 0, public z = 0) {}
-  clone() { return new MockVector3(this.x, this.y, this.z); }
-}
-
-class MockQuaternion {
-  constructor(public x = 0, public y = 0, public z = 0, public w = 1) {}
-  clone() { return new MockQuaternion(this.x, this.y, this.z, this.w); }
-}
-
-const PhysicsShapeType = { SPHERE: 0, BOX: 3 };
-const PhysicsMotionType = { DYNAMIC: 2 };
-
-const mockRapier = {
-  World: class {
-    gravity = { x: 0, y: -9.81, z: 0 };
-    timestep = 1 / 60;
-    createRigidBody() { return mockRigidBody; }
-    createCollider() { return {}; }
-    createImpulseJoint = vi.fn(() => ({}));
-    removeImpulseJoint = vi.fn();
-    step() {}
-    forEachRigidBody() {}
-    removeRigidBody() {}
-    removeCollider() {}
-  },
-  EventQueue: class {
-    drainCollisionEvents() {}
-    drainContactForceEvents() {}
-  },
-  Vector3: MockVector3,
-  Quaternion: MockQuaternion,
-  RigidBodyDesc: {
-    dynamic: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-    fixed: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-    kinematicPositionBased: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-  },
-  ActiveEvents: { COLLISION_EVENTS: 1 },
-  JointData: {
-    spherical: () => ({}),
-    revolute: () => ({}),
-    prismatic: () => ({}),
-    fixed: () => ({}),
-    generic: () => ({}),
-    rope: () => ({}),
-    spring: () => ({}),
-  },
-} as any;
-
-const mockRigidBody = {
-  mass: () => 5,
-  linearDamping: () => 0,
-  angularDamping: () => 0.1,
-  translation: () => ({ x: 0, y: 0, z: 0 }),
-  rotation: () => ({ x: 0, y: 0, z: 0, w: 1 }),
-  linvel: () => ({ x: 0, y: 0, z: 0 }),
-  angvel: () => ({ x: 0, y: 0, z: 0 }),
-  handle: 1,
-  setTranslation: () => {},
-  setRotation: () => {},
-  setLinvel: () => {},
-  setAngvel: () => {},
-  isFixed: () => false,
-  isDynamic: () => true,
-  bodyType: () => 0,
-};
+const mockRapier = makeMockRapier();
 
 function makeConfig(overrides = {}) {
   return {
@@ -80,20 +15,7 @@ function makeConfig(overrides = {}) {
 }
 
 function makeMockBody(name: string) {
-  return {
-    transformNode: {
-      name,
-      getScene: () => null,
-      metadata: null,
-      isDisposed: () => false,
-      dispose: () => {},
-      position: { set: vi.fn() },
-      rotationQuaternion: { set: vi.fn() },
-    },
-    _pluginData: {},
-    shape: null,
-    dispose: () => {},
-  } as any;
+  return mockBody(name, { rotationQuaternion: { set: vi.fn() } });
 }
 
 // --- Tests ---

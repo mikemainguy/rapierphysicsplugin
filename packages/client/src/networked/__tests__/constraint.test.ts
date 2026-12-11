@@ -1,37 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PhysicsMotionType, PhysicsShapeType } from '@babylonjs/core';
 import { RapierPlugin } from '../../rapier/plugin.js';
 import { NetworkedRapierPlugin } from '../plugin.js';
+import {
+  makeBjsQuaternion, makeBjsVector3, makeMockBody, makeMockRapier, makeMockShape, makeRestingRigidBody,
+} from '../../__tests__/mocks.js';
 
-// --- Minimal mocks for Rapier WASM types ---
-
-const mockRigidBody = {
-  mass: () => 5,
-  linearDamping: () => 0,
-  angularDamping: () => 0.1,
-  translation: () => ({ x: 0, y: 0, z: 0 }),
-  rotation: () => ({ x: 0, y: 0, z: 0, w: 1 }),
-  linvel: () => ({ x: 0, y: 0, z: 0 }),
-  angvel: () => ({ x: 0, y: 0, z: 0 }),
-  handle: 1,
-  setTranslation: () => {},
-  setRotation: () => {},
-  setLinvel: () => {},
-  setAngvel: () => {},
-  isFixed: () => false,
-  isDynamic: () => true,
-  bodyType: () => 0,
-  isValid: () => true,
-};
-
-const mockRigidBody2 = { ...mockRigidBody, handle: 2 };
-
-class MockVector3 {
-  constructor(public x = 0, public y = 0, public z = 0) {}
-}
-
-class MockQuaternion {
-  constructor(public x = 0, public y = 0, public z = 0, public w = 1) {}
-}
+const mockRigidBody = makeRestingRigidBody(1);
+const mockRigidBody2 = makeRestingRigidBody(2);
 
 const rawJointSet = {
   jointSetLimits: vi.fn(),
@@ -56,93 +32,18 @@ const mockJoint = {
   setMotorMaxForce: vi.fn(),
 };
 
+/** Joint spies shared by every world the plugin creates. */
 const mockWorld = {
-  gravity: { x: 0, y: -9.81, z: 0 },
-  timestep: 1 / 60,
-  createRigidBody() { return mockRigidBody; },
-  createCollider() { return {}; },
   createImpulseJoint: vi.fn(() => ({ ...mockJoint })),
   removeImpulseJoint: vi.fn(),
-  step() {},
-  removeRigidBody() {},
-  removeCollider() {},
 };
 
-const mockRapier = {
-  World: class {
-    gravity = mockWorld.gravity;
-    timestep = mockWorld.timestep;
-    createRigidBody() { return mockRigidBody; }
-    createCollider() { return {}; }
-    createImpulseJoint = mockWorld.createImpulseJoint;
-    removeImpulseJoint = mockWorld.removeImpulseJoint;
-    step() {}
-    removeRigidBody() {}
-    removeCollider() {}
-  },
-  EventQueue: class {
-    drainCollisionEvents() {}
-    drainContactForceEvents() {}
-  },
-  Vector3: MockVector3,
-  Quaternion: MockQuaternion,
-  RigidBodyDesc: {
-    dynamic: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-    fixed: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-    kinematicPositionBased: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-  },
-  ActiveEvents: { COLLISION_EVENTS: 1 },
-  JointData: {
-    spherical: () => ({}),
-    revolute: () => ({}),
-    prismatic: () => ({}),
-    fixed: () => ({}),
-    generic: () => ({}),
-    rope: () => ({}),
-    spring: () => ({}),
-  },
-} as any;
-
-const PhysicsShapeType = { SPHERE: 0, CAPSULE: 1, BOX: 3, MESH: 6 };
-const PhysicsMotionType = { STATIC: 0, ANIMATED: 1, DYNAMIC: 2 };
-
-function makeMockBody(name: string) {
-  return {
-    transformNode: {
-      name,
-      getScene: () => null,
-      metadata: null,
-      isDisposed: () => false,
-      dispose: () => {},
-    },
-    _pluginData: {},
-    shape: null,
-    dispose: () => {},
-  } as any;
-}
-
-function makeMockShape() {
-  return {} as any;
-}
+const mockRapier = makeMockRapier(mockRigidBody, mockWorld);
 
 function makeMockConstraint() {
   return {
     _type: 0, // BALL_AND_SOCKET
     _options: {},
-  } as any;
-}
-
-function makeBjsVector3(x = 0, y = 0, z = 0) {
-  return {
-    x, y, z,
-    clone: () => makeBjsVector3(x, y, z),
-  } as any;
-}
-
-function makeBjsQuaternion(x = 0, y = 0, z = 0, w = 1) {
-  return {
-    x, y, z, w,
-    clone: () => makeBjsQuaternion(x, y, z, w),
   } as any;
 }
 

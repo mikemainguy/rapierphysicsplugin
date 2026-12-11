@@ -1,97 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Observable, PhysicsEventType } from '@babylonjs/core';
+import { Observable, PhysicsEventType, PhysicsMotionType, PhysicsShapeType } from '@babylonjs/core';
 import type { IPhysicsCollisionEvent } from '@babylonjs/core';
 import { RapierPlugin } from '../../rapier/plugin.js';
 import { NetworkedRapierPlugin } from '../plugin.js';
+import {
+  makeBjsQuaternion, makeBjsVector3, makeMockBody, makeMockRapier, makeMockShape, makeRestingRigidBody,
+} from '../../__tests__/mocks.js';
 
-// --- Minimal mocks for Rapier WASM types ---
-
-const mockRigidBody = {
-  mass: () => 5,
-  linearDamping: () => 0,
-  angularDamping: () => 0.1,
-  translation: () => ({ x: 0, y: 0, z: 0 }),
-  rotation: () => ({ x: 0, y: 0, z: 0, w: 1 }),
-  linvel: () => ({ x: 0, y: 0, z: 0 }),
-  angvel: () => ({ x: 0, y: 0, z: 0 }),
-  handle: 1,
-  setTranslation: () => {},
-  setRotation: () => {},
-  setLinvel: () => {},
-  setAngvel: () => {},
-  isFixed: () => false,
-  isDynamic: () => true,
-  bodyType: () => 0,
-};
-
-class MockVector3 {
-  constructor(public x = 0, public y = 0, public z = 0) {}
-}
-
-class MockQuaternion {
-  constructor(public x = 0, public y = 0, public z = 0, public w = 1) {}
-}
-
-const mockRapier = {
-  World: class {
-    gravity = { x: 0, y: -9.81, z: 0 };
-    timestep = 1 / 60;
-    createRigidBody() { return mockRigidBody; }
-    createCollider() { return {}; }
-    step() {}
-    removeRigidBody() {}
-    removeCollider() {}
-  },
-  EventQueue: class {
-    drainCollisionEvents() {}
-    drainContactForceEvents() {}
-  },
-  Vector3: MockVector3,
-  Quaternion: MockQuaternion,
-  RigidBodyDesc: {
-    dynamic: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-    fixed: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-    kinematicPositionBased: () => ({ setTranslation: () => ({}), setRotation: () => ({}) }),
-  },
-  ActiveEvents: { COLLISION_EVENTS: 1 },
-} as any;
-
-// Minimal BabylonJS-like objects
-const PhysicsShapeType = { SPHERE: 0, CAPSULE: 1, BOX: 3, MESH: 6 };
-const PhysicsMotionType = { STATIC: 0, ANIMATED: 1, DYNAMIC: 2 };
-
-function makeMockBody(name: string) {
-  return {
-    transformNode: {
-      name,
-      getScene: () => null,
-      metadata: null,
-      isDisposed: () => false,
-      dispose: () => {},
-    },
-    _pluginData: {},
-    shape: null,
-    dispose: () => {},
-  } as any;
-}
-
-function makeMockShape() {
-  return {} as any;
-}
-
-function makeBjsVector3(x = 0, y = 0, z = 0) {
-  return {
-    x, y, z,
-    clone: () => makeBjsVector3(x, y, z),
-  } as any;
-}
-
-function makeBjsQuaternion(x = 0, y = 0, z = 0, w = 1) {
-  return {
-    x, y, z, w,
-    clone: () => makeBjsQuaternion(x, y, z, w),
-  } as any;
-}
+const mockRigidBody = makeRestingRigidBody();
+const mockRapier = makeMockRapier(mockRigidBody);
 
 describe('NetworkedRapierPlugin mass in descriptor', () => {
   let plugin: NetworkedRapierPlugin;

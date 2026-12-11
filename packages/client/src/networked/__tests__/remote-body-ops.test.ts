@@ -84,34 +84,16 @@ import {
   createMeshFromDescriptor,
   createShapeFromDescriptor,
 } from '../remote-body-ops.js';
+import { makeNetworkedState } from '../../__tests__/mocks.js';
 
 // --- Helpers ---
 
 function makeState(overrides: Partial<NetworkedPluginState> = {}): NetworkedPluginState {
-  return {
+  return makeNetworkedState({
     scene: { getPhysicsEngine: vi.fn(() => ({})), name: 'mock-scene' } as any,
-    bodyToId: new Map(),
-    idToBody: new Map(),
-    bodyIdToPhysicsBody: new Map(),
-    remoteBodies: new Set(),
-    remoteBodyCreationIds: new Set(),
-    pendingBodies: new Map(),
-    geometryCache: new Map(),
-    sentGeometryHashes: new Set(),
-    materialCache: new Map(),
-    textureCache: new Map(),
-    sentMaterialHashes: new Set(),
-    sentTextureHashes: new Set(),
-    textureObjectUrls: new Map(),
-    collisionCount: 0,
-    remoteConstraintJoints: new Map(),
-    constraintToNetId: new Map(),
-    localConstraintIds: new Set(),
     world: { removeImpulseJoint: vi.fn() } as any,
-    simulationResetCallbacks: [],
-    stateUpdateCallbacks: [],
     ...overrides,
-  } as any;
+  });
 }
 
 function makeDescriptor(overrides: any = {}) {
