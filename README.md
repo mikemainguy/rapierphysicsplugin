@@ -263,6 +263,7 @@ npm bugs @rapierphysicsplugin/client
 
 ## Release Notes
 
+- [v1.0.22](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_22.md) — `npx @rapierphysicsplugin/server`; ANIMATED bodies move at their velocity; angular damping defaults to 0.1 as in Havok and damping syncs to the server; room requests fail instead of hanging; demo server field and static build
 - [v1.0.21](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_21.md) — Havok parity: mass and default density, collision events, friction/restitution combining, one-step forces, constraints (contacts off by default, motors need a max force); air and water; named densities; constraint gallery demo
 - [v1.0.20](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_20.md) — Rapier 0.20 (faster stepping; new sleep, speed-cap and CCD defaults), Rapier contract test
 - [v1.0.19](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_19.md) — Fix server crash from early queries, Havok-compatible shapes and raycasts (hit body/shape), working proximity queries, thin-instance fixes
