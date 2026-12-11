@@ -104,8 +104,6 @@ export class PhysicsWorld {
       eventQueue: new rapier.EventQueue(true),
       characterControllerMap: new Map(),
       pendingColliders: new Map(),
-      steppedColliderCount: 0,
-      removedSinceStep: false,
       logger,
     };
   }

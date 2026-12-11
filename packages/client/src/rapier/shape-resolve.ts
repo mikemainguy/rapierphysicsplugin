@@ -1,4 +1,3 @@
-import type RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, Matrix, Mesh, InstancedMesh, PhysicsShapeType } from '@babylonjs/core';
 import type { AbstractMesh, PhysicsShapeParameters } from '@babylonjs/core';
 import type { ShapeDescriptor, Vec3, Quat } from '@rapierphysicsplugin/shared';
@@ -240,25 +239,5 @@ export function resolveShape(type: PhysicsShapeType, options: PhysicsShapeParame
     }
     default:
       return null;
-  }
-}
-
-/** Build a Rapier collider description (unposed) for a resolved descriptor. */
-export function colliderDescFromDescriptor(rapier: typeof RAPIER, desc: ShapeDescriptor): RAPIER.ColliderDesc | null {
-  const p = desc.params as Record<string, any>;
-  switch (desc.type) {
-    case 'box': return rapier.ColliderDesc.cuboid(p.halfExtents.x, p.halfExtents.y, p.halfExtents.z);
-    case 'sphere': return rapier.ColliderDesc.ball(p.radius);
-    case 'capsule': return rapier.ColliderDesc.capsule(p.halfHeight, p.radius);
-    case 'cylinder': return rapier.ColliderDesc.cylinder(p.halfHeight, p.radius);
-    case 'mesh': return rapier.ColliderDesc.trimesh(p.vertices, p.indices);
-    case 'convex_hull': return rapier.ColliderDesc.convexHull(p.vertices);
-    case 'heightfield':
-      return rapier.ColliderDesc.heightfield(
-        p.numSamplesZ - 1, p.numSamplesX - 1, p.heights,
-        new rapier.Vector3(p.sizeX, 1, p.sizeZ),
-        rapier.HeightFieldFlags.FIX_INTERNAL_EDGES,
-      );
-    default: return null;
   }
 }

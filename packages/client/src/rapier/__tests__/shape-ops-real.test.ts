@@ -15,7 +15,7 @@ import {
 import type { Mesh } from '@babylonjs/core';
 import type { ShapeDescriptor, ContainerShapeParams, ContainerChildShape } from '@rapierphysicsplugin/shared';
 import { RapierPlugin } from '../plugin.js';
-import { colliderDescFromDescriptor } from '../shape-resolve.js';
+import { colliderDescFromDescriptor } from '@rapierphysicsplugin/shared';
 import { shapeInfoToDescriptor } from '../../networked/body-ops.js';
 
 let engine: NullEngine;

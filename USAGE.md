@@ -455,9 +455,20 @@ plugin.pointProximity(
 );
 ```
 
+### What the results mean
+
+Shape casts and both proximity queries report as Babylon's Havok plugin does:
+
+- **`hitResult`** describes the body that was found: `hitPoint` is the point on it in world space, and `hitNormal` is its surface normal there, pointing out of the body. `body`, `shape` and `bodyIndex` (thin instances) say which body.
+- **`inputResult`** describes your query shape: `hitPoint` is the point on it and `hitNormal` its normal there, pointing at the body. Both are in the shape's own space, so they don't change when you move or turn the shape.
+- **`hitDistance`** is the gap between the two, and is negative when they overlap. A point inside a body gets the nearest surface point, the outward normal and a negative distance, whatever `maxDistance` is.
+- **Triggers** are found only with `shouldHitTriggers: true`.
+- **Bodies you have just added** are found straight away, without waiting for a step. (Raycasts still need one step.)
+- A query shape with its own offset, such as a sphere with a `center`, keeps that offset.
+
 ### Networked Queries (Async)
 
-In networked mode, queries run on the server and return asynchronously:
+`shapeCastAsync`, `shapeProximityAsync` and `pointProximityAsync` take a plain shape descriptor. In networked mode they run on the server and return asynchronously; in local mode they run on the local world. Both give the same answer: `point` and `normal` are those of `hitResult` above, and `distance` is signed the same way. Unlike the Babylon calls, they also find triggers.
 
 ```ts
 const result = await plugin.shapeCastAsync(

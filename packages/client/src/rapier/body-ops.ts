@@ -7,7 +7,10 @@ import type {
   Mesh,
 } from '@babylonjs/core';
 import type { RapierPluginState } from './types.js';
-import { applyMassProperties, changeBodyType, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING } from '@rapierphysicsplugin/shared';
+import { trackCollider, untrackCollider } from './types.js';
+import {
+  applyMassProperties, changeBodyType, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING, colliderDescFromShape,
+} from '@rapierphysicsplugin/shared';
 
 function createBodyDesc(state: RapierPluginState, motionType: PhysicsMotionType): RAPIER.RigidBodyDesc {
   const desc = (() => {
@@ -147,7 +150,7 @@ export function updateBodyInstances(
     for (let i = newCount; i < oldCount; i++) {
       const cols = instanceColliders[i] ?? [];
       for (const col of cols) {
-        state.colliderHandleToBody.delete(col.handle);
+        untrackCollider(state, col);
         state.colliderDensity.delete(col.handle);
       }
       state.world.removeRigidBody(instances[i]);
@@ -189,7 +192,7 @@ export function updateBodyInstances(
       for (const templateCol of templateColliders) {
         const col = cloneCollider(state, templateCol, rb);
         if (col) {
-          state.colliderHandleToBody.set(col.handle, body);
+          trackCollider(state, col, body);
           newCols.push(col);
         }
       }
@@ -224,46 +227,13 @@ export function updateBodyInstances(
   }
 }
 
-export function rebuildColliderDesc(state: RapierPluginState, shape: RAPIER.Shape): RAPIER.ColliderDesc | null {
-  const shapeType = shape.type;
-  const RAPIER = state.rapier;
-
-  switch (shapeType) {
-    case RAPIER.ShapeType.Ball:
-      return RAPIER.ColliderDesc.ball((shape as any).radius);
-    case RAPIER.ShapeType.Cuboid: {
-      const he = (shape as any).halfExtents;
-      return RAPIER.ColliderDesc.cuboid(he.x, he.y, he.z);
-    }
-    case RAPIER.ShapeType.Capsule:
-      return RAPIER.ColliderDesc.capsule((shape as any).halfHeight, (shape as any).radius);
-    case RAPIER.ShapeType.Cylinder:
-      return RAPIER.ColliderDesc.cylinder((shape as any).halfHeight, (shape as any).radius);
-    case RAPIER.ShapeType.ConvexPolyhedron: {
-      const vertices = (shape as any).vertices;
-      if (vertices) return RAPIER.ColliderDesc.convexHull(new Float32Array(vertices));
-      return null;
-    }
-    case RAPIER.ShapeType.TriMesh: {
-      const m = shape as RAPIER.TriMesh;
-      return RAPIER.ColliderDesc.trimesh(new Float32Array(m.vertices), new Uint32Array(m.indices));
-    }
-    case RAPIER.ShapeType.HeightField: {
-      const h = shape as RAPIER.Heightfield;
-      return RAPIER.ColliderDesc.heightfield(h.nrows, h.ncols, new Float32Array(h.heights), h.scale, h.flags);
-    }
-    default:
-      return null;
-  }
-}
-
 /**
  * A copy of `template` on another rigid body (thin instances): same shape,
  * same offset within the body, same material, density, trigger flag,
  * collision groups and events.
  */
 export function cloneCollider(state: RapierPluginState, template: RAPIER.Collider, rb: RAPIER.RigidBody): RAPIER.Collider | null {
-  const desc = rebuildColliderDesc(state, template.shape);
+  const desc = colliderDescFromShape(state.rapier, template.shape);
   if (!desc) return null;
   const t = template.translationWrtParent();
   const r = template.rotationWrtParent();
@@ -289,7 +259,7 @@ export function disposeBody(state: RapierPluginState, body: PhysicsBody): void {
     const instanceColliders = state.bodyToInstanceColliders.get(body) ?? [];
     for (const cols of instanceColliders) {
       for (const col of cols) {
-        state.colliderHandleToBody.delete(col.handle);
+        untrackCollider(state, col);
         state.colliderDensity.delete(col.handle);
       }
     }
@@ -310,7 +280,7 @@ export function disposeBody(state: RapierPluginState, body: PhysicsBody): void {
 
     const colliders = state.bodyToColliders.get(body) ?? [];
     for (const col of colliders) {
-      state.colliderHandleToBody.delete(col.handle);
+      untrackCollider(state, col);
       state.colliderDensity.delete(col.handle);
     }
 

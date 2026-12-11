@@ -133,6 +133,7 @@ function makeState(overrides: Partial<RapierPluginState> = {}): RapierPluginStat
     fluidBodies: new Map(),
     forcedBodies: new Set(),
     kinematicVelocities: new Map(),
+    pendingColliders: new Map(),
     colliderDensity: new Map(),
     userMassProps: new WeakMap(),
     massCache: new WeakMap(),

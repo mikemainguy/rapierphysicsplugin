@@ -40,14 +40,17 @@ describe('shapeProximity', () => {
     expect(res).toMatchObject({ queryId: 7, hit: true, hitBodyId: 't' });
     expect(res.distance).toBeCloseTo(0.25, 4);
     expect(res.point!.x).toBeCloseTo(2.5, 4);
-    expect(res.normal!.x).toBeCloseTo(1, 4); // from the query shape toward the body
+    expect(res.normal!.x).toBeCloseTo(-1, 4); // the body's surface normal, pointing out of it (as Havok's hit result)
   });
 
-  it('reports distance 0 for an overlapping shape', () => {
+  it('reports a negative distance for an overlapping shape, as Havok does', () => {
     w.addBody(box('t', 3));
     w.step();
-    const res = query(2.6, 1);
-    expect(res).toMatchObject({ hit: true, hitBodyId: 't', distance: 0 });
+    const res = query(2.6, 1); // sphere surface at 2.85, 0.35 past the face
+    expect(res).toMatchObject({ hit: true, hitBodyId: 't' });
+    expect(res.distance).toBeCloseTo(-0.35, 4);
+    expect(res.point!.x).toBeCloseTo(2.5, 4);
+    expect(res.normal!.x).toBeCloseTo(-1, 4);
   });
 
   it('reports no hit beyond maxDistance', () => {

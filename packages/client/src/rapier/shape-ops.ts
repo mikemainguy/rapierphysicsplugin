@@ -9,12 +9,13 @@ import type {
   Quaternion,
 } from '@babylonjs/core';
 import type { RapierPluginState } from './types.js';
+import { trackCollider, untrackCollider } from './types.js';
 import type { ShapeDescriptor, Vec3, Quat } from '@rapierphysicsplugin/shared';
 import type { ShapeRawData } from './types.js';
 import { cloneCollider } from './body-ops.js';
 import { refreshMass } from './mass-ops.js';
-import { applyColliderMaterial } from '@rapierphysicsplugin/shared';
-import { resolveShape, colliderDescFromDescriptor, composePose, rotateVec } from './shape-resolve.js';
+import { applyColliderMaterial, colliderDescFromDescriptor } from '@rapierphysicsplugin/shared';
+import { resolveShape, composePose, rotateVec } from './shape-resolve.js';
 import { geometryFromShape } from './geometry-ops.js';
 
 export function initShape(state: RapierPluginState, shape: PhysicsShape, type: PhysicsShapeType, options: PhysicsShapeParameters): void {
@@ -66,7 +67,7 @@ export function setShape(state: RapierPluginState, body: PhysicsBody, shape: Nul
 
   const existing = state.bodyToColliders.get(body) ?? [];
   for (const col of existing) {
-    state.colliderHandleToBody.delete(col.handle);
+    untrackCollider(state, col);
     state.colliderDensity.delete(col.handle);
     state.world.removeCollider(col, false);
   }
@@ -90,7 +91,7 @@ export function setShape(state: RapierPluginState, body: PhysicsBody, shape: Nul
 
   const collider = state.world.createCollider(desc, rb);
   applyShapePropertiesToCollider(state, collider, shape);
-  state.colliderHandleToBody.set(collider.handle, body);
+  trackCollider(state, collider, body);
   state.bodyToColliders.set(body, [collider]);
 
   // Create colliders for each instance RigidBody
@@ -106,7 +107,7 @@ export function setShape(state: RapierPluginState, body: PhysicsBody, shape: Nul
       }
       const instCollider = cloneCollider(state, collider, instRb);
       if (!instCollider) continue;
-      state.colliderHandleToBody.set(instCollider.handle, body);
+      trackCollider(state, instCollider, body);
       instanceColliders[i] = [instCollider];
     }
     state.bodyToInstanceColliders.set(body, instanceColliders);
@@ -329,7 +330,7 @@ function rebuildCompoundColliders(state: RapierPluginState, body: PhysicsBody, s
 
   const existing = state.bodyToColliders.get(body) ?? [];
   for (const col of existing) {
-    state.colliderHandleToBody.delete(col.handle);
+    untrackCollider(state, col);
     state.colliderDensity.delete(col.handle);
     state.world.removeCollider(col, false);
   }
@@ -352,7 +353,7 @@ function rebuildCompoundColliders(state: RapierPluginState, body: PhysicsBody, s
     // Each part weighs by its own density, else the container's, else the default.
     const density = state.shapeDensityMap.get(entry.child) ?? state.shapeDensityMap.get(shape) ?? state.defaultDensity;
     state.colliderDensity.set(collider.handle, density);
-    state.colliderHandleToBody.set(collider.handle, body);
+    trackCollider(state, collider, body);
     newColliders.push(collider);
   }
 

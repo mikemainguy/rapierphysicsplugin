@@ -137,6 +137,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
   public bodyEventMask = new Map<PhysicsBody, number>();
   public eventQueue!: RAPIER.EventQueue;
   public colliderHandleToBody = new Map<number, PhysicsBody>();
+  public pendingColliders = new Map<number, RAPIER.Collider>();
   public activeCollisionPairs = new Set<string>();
   public shapeRawData = new Map<PhysicsShape, ShapeRawData>();
   public bodyToInstanceRigidBodies = new Map<PhysicsBody, RAPIER.RigidBody[]>();
@@ -182,6 +183,8 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
     fluidOps.stepFluids(this);
     stepJoints(this.world);
     this.world.step(this.eventQueue);
+    // The step has shown the new colliders to Rapier's queries.
+    this.pendingColliders.clear();
     // Forces (applyForce, applyTorque, fluids) last one step, as in Babylon and Havok.
     resetForces(this.world, this.forcedBodies);
     processCollisionEvents(this, this.eventQueue);
@@ -465,6 +468,7 @@ export class RapierPlugin implements IPhysicsEnginePluginV2 {
     this.compoundChildren.clear();
     this.bodyEventMask.clear();
     this.colliderHandleToBody.clear();
+    this.pendingColliders.clear();
     this.activeCollisionPairs.clear();
     this.shapeFilterMembership.clear();
     this.shapeFilterCollide.clear();

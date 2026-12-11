@@ -5,8 +5,10 @@ import type {
   ContainerShapeParams,
 } from '@rapierphysicsplugin/shared';
 import type { PhysicsWorldContext } from './pw-types.js';
-import { createColliderDesc } from './pw-shape-utils.js';
-import { DEFAULT_CC_SNAP_DISTANCE, applyMassProperties, applyColliderMaterial, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING } from '@rapierphysicsplugin/shared';
+import {
+  DEFAULT_CC_SNAP_DISTANCE, applyMassProperties, applyColliderMaterial, setKinematicVelocity, DEFAULT_ANGULAR_DAMPING,
+  colliderDescFromDescriptor,
+} from '@rapierphysicsplugin/shared';
 
 export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): string {
   const { rapier, world } = ctx;
@@ -56,7 +58,7 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   if (shape.type === 'container') {
     const cp = shape.params as ContainerShapeParams;
     for (const child of cp.children) {
-      const childDesc = createColliderDesc(rapier, child.shape);
+      const childDesc = colliderDescFromDescriptor(rapier, child.shape);
       if (!childDesc) continue;
       if (child.translation) {
         childDesc.setTranslation(child.translation.x, child.translation.y, child.translation.z);
@@ -71,7 +73,7 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
       densities.push(child.shape.density ?? shape.density ?? ctx.defaultDensity);
     }
   } else {
-    const colliderDesc = createColliderDesc(rapier, shape);
+    const colliderDesc = colliderDescFromDescriptor(rapier, shape);
     if (colliderDesc) {
       applyColliderProps(colliderDesc);
       const col = world.createCollider(colliderDesc, rigidBody);
@@ -133,7 +135,6 @@ export function removeBody(ctx: PhysicsWorldContext, id: string): void {
   }
 
   ctx.world.removeRigidBody(body);
-  ctx.removedSinceStep = true;
   ctx.bodyMap.delete(id);
   ctx.bodyCombineModes.delete(id);
   ctx.colliderMap.delete(id);

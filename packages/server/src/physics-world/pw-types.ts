@@ -43,13 +43,9 @@ export interface PhysicsWorldContext {
   characterControllerMap: Map<string, CharacterControllerEntry>;
   /**
    * Colliders created since the last step. Rapier's scene queries (and so the
-   * character controller) only see a collider after a step, so character
-   * movement checks these directly. Cleared after every step.
+   * character controller) only see a collider after a step, so queries and
+   * character movement check these directly. Cleared after every step.
    */
   pendingColliders: Map<number, RAPIER.Collider>;
-  /** Colliders in the world at the last step, i.e. what the broad phase holds. */
-  steppedColliderCount: number;
-  /** A body was removed since the last step, so the broad phase holds stale entries. */
-  removedSinceStep: boolean;
   logger: Logger;
 }

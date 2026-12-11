@@ -76,6 +76,7 @@ function makeNetworkedState(overrides: Partial<NetworkedPluginState> = {}): Netw
     fluidBodies: new Map(),
     forcedBodies: new Set(),
     kinematicVelocities: new Map(),
+    pendingColliders: new Map(),
     colliderDensity: new Map(),
     userMassProps: new WeakMap(),
     massCache: new WeakMap(),

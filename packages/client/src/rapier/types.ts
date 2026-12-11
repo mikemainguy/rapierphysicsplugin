@@ -27,6 +27,18 @@ export function v3toVec(v: Vector3): Vec3 {
   return { x: v.x, y: v.y, z: v.z };
 }
 
+/** Records that a new collider belongs to a body. */
+export function trackCollider(state: RapierPluginState, collider: RAPIER.Collider, body: PhysicsBody): void {
+  state.colliderHandleToBody.set(collider.handle, body);
+  state.pendingColliders.set(collider.handle, collider);
+}
+
+/** Forgets a collider that is about to be removed. */
+export function untrackCollider(state: RapierPluginState, collider: RAPIER.Collider): void {
+  state.colliderHandleToBody.delete(collider.handle);
+  state.pendingColliders.delete(collider.handle);
+}
+
 export interface ShapeRawData {
   vertices?: Float32Array;
   indices?: Uint32Array;
@@ -91,6 +103,8 @@ export interface RapierPluginState {
   compoundChildren: Map<PhysicsShape, Array<{ child: PhysicsShape; translation?: Vector3; rotation?: Quaternion; scale?: Vector3 }>>;
   bodyEventMask: Map<PhysicsBody, number>;
   colliderHandleToBody: Map<number, PhysicsBody>;
+  /** Colliders created since the last step: Rapier's queries can't see them yet, so ours check them directly. */
+  pendingColliders: Map<number, RAPIER.Collider>;
   bodyToInstanceRigidBodies: Map<PhysicsBody, RAPIER.RigidBody[]>;
   bodyToInstanceColliders: Map<PhysicsBody, RAPIER.Collider[][]>;
   activeCollisionPairs: Set<string>;
