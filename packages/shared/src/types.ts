@@ -113,6 +113,12 @@ export interface BodyUpdates {
    * (friction: minimum, restitution: maximum).
    */
   material?: { friction?: number; restitution?: number; frictionCombine?: number; restitutionCombine?: number };
+  /**
+   * New mass properties, replacing any set before (as Babylon's
+   * setMassProperties): a field left out comes from the shape and its density.
+   * Inertia is per unit of mass. Applies to dynamic bodies.
+   */
+  massProperties?: { mass?: number; centerOfMass?: Vec3; inertia?: Vec3; inertiaOrientation?: Quat };
 }
 
 export interface BodyDescriptor {

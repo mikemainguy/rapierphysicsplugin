@@ -27,6 +27,7 @@ describe('validBodyUpdates', () => {
   it('keeps the three known fields and drops anything else', () => {
     expect(validBodyUpdates({ isTrigger: false, filterMembershipMask: 4, filterCollideMask: -1, id: 'x' })).toEqual({ isTrigger: false, filterMembershipMask: 4, filterCollideMask: -1 });
     expect(validBodyUpdates({})).toEqual({});
+    expect(validBodyUpdates({ massProperties: { mass: 0, centerOfMass: { x: 1, y: 2, z: 3, w: 9 }, colour: 'red' } })).toEqual({ massProperties: { mass: 0, centerOfMass: { x: 1, y: 2, z: 3 } } });
     expect(validBodyUpdates({ material: { friction: 0, restitutionCombine: 4, colour: 'red' } })).toEqual({ material: { friction: 0, restitutionCombine: 4 } });
   });
 
@@ -53,6 +54,15 @@ describe('descriptorWithUpdates', () => {
     expect(descriptorWithUpdates(base, { material: { friction: 0.9 } })).toEqual({ ...base, friction: 0.9, frictionCombine: undefined, restitutionCombine: undefined });
     expect(descriptorWithUpdates(base, { material: { restitution: 0.5, restitutionCombine: 4 } })).toMatchObject({ friction: 0.2, restitution: 0.5, restitutionCombine: 4 });
     expect(descriptorWithUpdates(base, { material: { friction: 0.9 } })).not.toHaveProperty('frictionCombine');
+  });
+
+  it('mass properties replace the old ones whole: a field they leave out is removed', () => {
+    const heavy = { ...base, mass: 9, centerOfMass: { x: 1, y: 0, z: 0 }, inertia: { x: 1, y: 1, z: 1 } };
+    const next = descriptorWithUpdates(heavy, { massProperties: { mass: 2, inertia: { x: 3, y: 3, z: 3 } } });
+    expect(next).toMatchObject({ mass: 2, inertia: { x: 3, y: 3, z: 3 } });
+    expect(next).not.toHaveProperty('centerOfMass');
+    expect('massProperties' in next).toBe(false);
+    expect(heavy.mass).toBe(9);
   });
 });
 

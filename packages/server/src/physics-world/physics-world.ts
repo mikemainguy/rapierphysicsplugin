@@ -93,6 +93,7 @@ export class PhysicsWorld {
       materialWarnings: options.materialWarnings ?? true,
       combineModeWarned: false,
       bodyCombineModes: new Map(),
+      colliderDensities: new Map(),
       fluidMedium: options.fluidMedium ?? null,
       fluidRegions: new Map(),
       fluidBodies: new Map(),

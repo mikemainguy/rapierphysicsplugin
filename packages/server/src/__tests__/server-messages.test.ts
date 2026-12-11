@@ -404,6 +404,67 @@ describe('PhysicsServer message handling', () => {
         expect(b.count(MessageType.UPDATE_BODY)).toBe(0);
       });
 
+      describe('mass properties', () => {
+        const body = (id: string) => (server.getRoomManager().getRoom('room')!.physicsWorld as unknown as { ctx: { bodyMap: Map<string, RAPIER.RigidBody> } }).ctx.bodyMap.get(id)!;
+        const r = (n: number) => Math.round(n * 1000) / 1000;
+        const read = (id: string) => ({ mass: r(body(id).mass()), comX: r(body(id).localCom().x), inertia: [body(id).principalInertia().x, body(id).principalInertia().y, body(id).principalInertia().z].map(r) });
+        /** A 1 m cube, 1000 kg at the default density; its inertia is m/6 about each axis. */
+        const cube = (id: string, extra: Partial<BodyDescriptor> = {}) => box(id, { motionType: 'dynamic', ...extra });
+
+        it('replace the ones before; a field left out comes from the shape and its density', async () => {
+          const { a, b } = await twoInRoom('room', [], );
+          a.send({ type: MessageType.ADD_BODY, body: cube('c', { mass: 6, shape: { ...box('x').shape, density: 500 } }) });
+          await b.waitFor(MessageType.ADD_BODY);
+          expect(read('c')).toEqual({ mass: 6, comX: 0, inertia: [1, 1, 1] });
+
+          a.send({ type: MessageType.UPDATE_BODY, bodyId: 'c', updates: { massProperties: { mass: 12, centerOfMass: { x: 0.25, y: 0, z: 0 }, inertia: { x: 1, y: 2, z: 3 } } } });
+          await b.waitFor(MessageType.UPDATE_BODY);
+          expect(read('c')).toEqual({ mass: 12, comX: 0.25, inertia: [12, 24, 36] });
+
+          // Nothing given: the shape at the density it was added with (500 kg/m³), not the mass it was added with.
+          a.send({ type: MessageType.UPDATE_BODY, bodyId: 'c', updates: { massProperties: {} } });
+          await b.waitFor(MessageType.UPDATE_BODY, (m: ServerMessage) => Object.keys((m as Updated).updates.massProperties as object).length === 0);
+          expect(read('c')).toEqual({ mass: 500, comX: 0, inertia: [83.333, 83.333, 83.333] });
+
+          const late = await client();
+          late.send({ type: MessageType.JOIN_ROOM, roomId: 'room' });
+          const joined = await late.waitFor<{ bodies?: BodyDescriptor[] } & ServerMessage>(MessageType.ROOM_JOINED);
+          expect(joined.bodies![0]).not.toHaveProperty('mass');
+          expect(joined.bodies![0]).not.toHaveProperty('centerOfMass');
+        });
+
+        it('are stored for late joiners, and do nothing to a body that is not dynamic', async () => {
+          const { a, b } = await twoInRoom();
+          a.send({ type: MessageType.ADD_BODY, body: box('fixed') });
+          a.send({ type: MessageType.ADD_BODY, body: cube('c') });
+          await b.waitFor(MessageType.ADD_BODY, (m: ServerMessage) => (m as { body: BodyDescriptor }).body.id === 'c');
+          a.send({ type: MessageType.UPDATE_BODY, bodyId: 'fixed', updates: { massProperties: { mass: 5 } } });
+          a.send({ type: MessageType.UPDATE_BODY, bodyId: 'c', updates: { massProperties: { mass: 5 } } });
+          await b.waitFor(MessageType.UPDATE_BODY, (m: ServerMessage) => (m as Updated).bodyId === 'c');
+          expect(read('fixed').mass).toBe(1000); // untouched: Rapier still reports the shape's mass for a fixed body
+          expect(read('c').mass).toBe(5);
+          const late = await client();
+          late.send({ type: MessageType.JOIN_ROOM, roomId: 'room' });
+          const joined = await late.waitFor<{ bodies?: BodyDescriptor[] } & ServerMessage>(MessageType.ROOM_JOINED);
+          expect(joined.bodies!.find((d) => d.id === 'c')).toEqual(cube('c', { mass: 5 }));
+        });
+
+        it.each([
+          ['a negative mass', { mass: -1 }, /massProperties.mass must be a number, 0 or more/],
+          ['a centre of mass missing z', { centerOfMass: { x: 0, y: 0 } }, /massProperties.centerOfMass must have numbers for x, y, z/],
+          ['an inertia that is not a vector', { inertia: 4 }, /massProperties.inertia/],
+          ['an orientation without w', { inertiaOrientation: { x: 0, y: 0, z: 0 } }, /massProperties.inertiaOrientation must have numbers for x, y, z, w/],
+        ])('%s is refused with an error to the sender', async (_label, massProperties, message) => {
+          const { a, b } = await twoInRoom();
+          a.send({ type: MessageType.ADD_BODY, body: cube('c') });
+          await b.waitFor(MessageType.ADD_BODY);
+          a.send({ type: MessageType.UPDATE_BODY, bodyId: 'c', updates: { massProperties } } as unknown as ClientMessage);
+          const err = await a.waitFor<{ message: string } & ServerMessage>(MessageType.ERROR);
+          expect(err.message).toMatch(message);
+          expect(read('c').mass).toBe(1000);
+        });
+      });
+
       it('an update for a body the room does not have is ignored: no error, nothing passed on', async () => {
         const { a, b } = await twoInRoom();
         a.send({ type: MessageType.UPDATE_BODY, bodyId: 'gone', updates: { isTrigger: true } });

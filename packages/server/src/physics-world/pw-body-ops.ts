@@ -98,6 +98,7 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
 
   ctx.bodyMap.set(id, rigidBody);
   ctx.colliderMap.set(id, colliders);
+  ctx.colliderDensities.set(id, densities);
   for (const col of colliders) ctx.pendingColliders.set(col.handle, col);
 
   ctx.logger.debug({ bodyId: id, characterController: !!descriptor.characterController, colliders: colliders.length }, 'addBody');
@@ -119,11 +120,16 @@ export function addBody(ctx: PhysicsWorldContext, descriptor: BodyDescriptor): s
   return id;
 }
 
-/** Changes a body's trigger flag, filter masks or material. Returns false, doing nothing, if there is no such body. */
+/** Changes a body's trigger flag, filter masks, material or mass properties. Returns false, doing nothing, if there is no such body. */
 export function updateBody(ctx: PhysicsWorldContext, id: string, updates: BodyUpdates): boolean {
   const colliders = ctx.colliderMap.get(id);
   if (!colliders) return false;
   applyBodyUpdates(ctx.rapier, colliders, updates);
+  const body = ctx.bodyMap.get(id);
+  if (updates.massProperties && body?.isDynamic()) {
+    const densities = ctx.colliderDensities.get(id) ?? [];
+    applyMassProperties(body, colliders.map((collider, i) => ({ collider, density: densities[i] ?? ctx.defaultDensity })), updates.massProperties);
+  }
   if (updates.material) {
     // For the combine-mode warning, which compares the two bodies' modes.
     const { frictionCombine, restitutionCombine } = updates.material;
@@ -154,6 +160,7 @@ export function removeBody(ctx: PhysicsWorldContext, id: string): void {
   ctx.world.removeRigidBody(body);
   ctx.bodyMap.delete(id);
   ctx.bodyCombineModes.delete(id);
+  ctx.colliderDensities.delete(id);
   ctx.colliderMap.delete(id);
 }
 

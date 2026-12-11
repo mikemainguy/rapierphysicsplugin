@@ -158,6 +158,12 @@ export class NetworkedRapierPlugin extends RapierPlugin {
     bodyOps.sendBodyUpdate(this, shape, { material: { friction, restitution, frictionCombine: frictionCombine as number | undefined, restitutionCombine: restitutionCombine as number | undefined } });
   }
 
+  setDensity(shape: PhysicsShape, density: number): void {
+    super.setDensity(shape, density);
+    const body = this.shapeToBody.get(shape);
+    if (body) bodyOps.sendMassUpdate(this, body);
+  }
+
   setShapeFilterMembershipMask(shape: PhysicsShape, membershipMask: number): void {
     super.setShapeFilterMembershipMask(shape, membershipMask);
     bodyOps.sendBodyUpdate(this, shape, { filterMembershipMask: membershipMask });
@@ -175,6 +181,7 @@ export class NetworkedRapierPlugin extends RapierPlugin {
   setMassProperties(body: PhysicsBody, massProps: PhysicsMassProperties, instanceIndex?: number): void {
     super.setMassProperties(body, massProps, instanceIndex);
     bodyOps.onSetMassProperties(this, body, massProps);
+    bodyOps.sendMassUpdate(this, body);
   }
 
   executeStep(delta: number, bodies: Array<PhysicsBody>): void {

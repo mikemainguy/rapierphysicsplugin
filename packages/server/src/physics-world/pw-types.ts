@@ -36,6 +36,8 @@ export interface PhysicsWorldContext {
   kinematicVelocities: import('@rapierphysicsplugin/shared').KinematicVelocities;
   bodyMap: Map<string, RAPIER.RigidBody>;
   colliderMap: Map<string, RAPIER.Collider[]>;
+  /** Each collider's density, by body id and in colliderMap's order: what its mass comes from when no mass is given. */
+  colliderDensities: Map<string, number[]>;
   colliderHandleToBodyId: Map<number, string>;
   constraintMap: Map<string, ManagedJoint>;
   activeCollisionPairs: Set<string>;

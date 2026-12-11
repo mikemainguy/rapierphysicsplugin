@@ -175,7 +175,7 @@ export class Room {
   }
 
   /**
-   * Changes a body's trigger flag, collision filter masks or material, and tells every
+   * Changes a body's trigger flag, collision filter masks, material or mass properties, and tells every
    * client but `exceptClientId` (the one that asked). Clients that join later
    * get the body as it is now. Throws a RangeError if the updates are not
    * valid; an unknown body is ignored.

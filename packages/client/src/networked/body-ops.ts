@@ -210,6 +210,23 @@ export function sendBodyUpdate(state: NetworkedPluginState, shape: PhysicsShape,
   state.syncClient.updateBody(bodyId, updates);
 }
 
+/**
+ * Tells the server a body's mass properties as they now are locally, after
+ * setMassProperties or a density change. All four are sent, so the server's
+ * body matches the client's exactly whatever the server's own densities are.
+ */
+export function sendMassUpdate(state: NetworkedPluginState, body: PhysicsBody): void {
+  if (state.remoteBodyCreationIds.size > 0) return;
+  const bodyId = state.bodyToId.get(body);
+  const rb = state.bodyToRigidBody.get(body);
+  const mass = rb && state.massCache.get(rb)?.effective;
+  if (!bodyId || !mass) return;
+  const shape = state.bodyToShape.get(body);
+  const waiting = shape && state.pendingDescriptors.get(shape);
+  if (waiting && !waiting.sent) return;
+  state.syncClient.updateBody(bodyId, { massProperties: { mass: mass.mass, centerOfMass: { ...mass.centerOfMass }, inertia: { ...mass.inertia }, inertiaOrientation: { ...mass.inertiaOrientation } } });
+}
+
 export function buildDescriptor(
   state: NetworkedPluginState,
   body: PhysicsBody,
