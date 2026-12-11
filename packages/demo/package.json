@@ -1,6 +1,6 @@
 {
   "name": "@rapierphysicsplugin/demo",
-  "version": "1.0.22",
+  "version": "1.0.23",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -18,9 +18,9 @@
     "@babylonjs/havok": "^1.3.0",
     "@babylonjs/inspector": "^8.54.1",
     "@dimforge/rapier3d-compat": "^0.20.0",
-    "@rapierphysicsplugin/client": "1.0.22",
-    "@rapierphysicsplugin/server": "1.0.22",
-    "@rapierphysicsplugin/shared": "1.0.22"
+    "@rapierphysicsplugin/client": "1.0.23",
+    "@rapierphysicsplugin/server": "1.0.23",
+    "@rapierphysicsplugin/shared": "1.0.23"
   },
   "devDependencies": {
     "typescript": "^5.4.0",

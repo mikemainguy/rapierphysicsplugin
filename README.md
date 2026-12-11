@@ -276,15 +276,16 @@ npm bugs @rapierphysicsplugin/client
 
 Pushing to `main` publishes nothing. The version in the root `package.json` decides what can be published, and both commands refuse a version that belongs to the other channel:
 
-- **A preview, as often as you like:** set the version to a prerelease of the release to come (`1.0.23-next.0`, then `-next.1`, …) and run `yarn publish:next`. Ordinary installs are unaffected.
-- **A stable release:** set the plain version (`1.0.23`), add `RELEASE_NOTES_X_Y_Z.md`, commit, tag `vX.Y.Z`, and run `yarn publish:all`.
+- **A preview, as often as you like:** set the version to a prerelease of the release to come (`1.0.24-next.0`, then `-next.1`, …) and run `yarn publish:next`. Ordinary installs are unaffected.
+- **A stable release:** set the plain version (`1.0.24`), add `RELEASE_NOTES_X_Y_Z.md`, commit, tag `vX.Y.Z`, and run `yarn publish:all`.
 - **A fix to a stable release after `main` has moved on:** branch from its tag, fix, bump the patch version, tag, and run `yarn publish:all` from that branch.
 
-Both commands copy the root version into every package, build, and publish all packages together.
+Both commands copy the root version into every package, rebuild from nothing, and publish all packages together. Each package publishes only its `dist` folder, without tests.
 
 ## Release Notes
 
-- [v1.0.22](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_22.md) — `npx @rapierphysicsplugin/server`; ANIMATED bodies move at their velocity; angular damping defaults to 0.1 as in Havok and damping syncs to the server; room requests fail instead of hanging; demo server field and static build
+- [v1.0.23](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_23.md) — Shape casts, proximity queries and raycasts answer as Havok does (signed distance, outward normals, just-added bodies found); local shape queries fixed; ids over 255 bytes refused; includes 1.0.22
+- [v1.0.22](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_22.md) — Not published to npm; included in 1.0.23. `npx @rapierphysicsplugin/server`; ANIMATED bodies move at their velocity; angular damping defaults to 0.1 as in Havok and damping syncs to the server; room requests fail instead of hanging; demo server field and static build
 - [v1.0.21](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_21.md) — Havok parity: mass and default density, collision events, friction/restitution combining, one-step forces, constraints (contacts off by default, motors need a max force); air and water; named densities; constraint gallery demo
 - [v1.0.20](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_20.md) — Rapier 0.20 (faster stepping; new sleep, speed-cap and CCD defaults), Rapier contract test
 - [v1.0.19](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_19.md) — Fix server crash from early queries, Havok-compatible shapes and raycasts (hit body/shape), working proximity queries, thin-instance fixes

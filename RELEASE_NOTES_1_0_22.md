@@ -1,5 +1,7 @@
 # Release Notes — v1.0.22
 
+> **Not published to npm.** This version was tagged but never published. Everything here reaches npm in [1.0.23](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_23.md).
+
 This release adds a server you can start with one `npx` command, makes ANIMATED bodies and damping behave as they do in Babylon's Havok plugin, and stops room requests from hanging when the server refuses them. The demo can now be hosted as a static site and pointed at any server.
 
 One fix changes how existing scenes behave. Read **Upgrading** before you update.
