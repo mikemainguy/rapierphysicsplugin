@@ -173,6 +173,8 @@ export class RapierCharacterController {
     world.timestep = 0;
     world.step();
     world.timestep = saved;
+    // The step has shown the new colliders to Rapier's queries.
+    this._plugin.pendingColliders.clear();
   }
 
   checkSupport(dt: number, direction: Vector3): CharacterSurfaceInfo {

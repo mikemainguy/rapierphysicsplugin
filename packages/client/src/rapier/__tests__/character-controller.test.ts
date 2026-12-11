@@ -142,6 +142,7 @@ function makePlugin() {
       timestep: 1 / 60,
     } as any,
     colliderHandleToBody: new Map(),
+    pendingColliders: new Map(),
     bodyToRigidBody: new Map(),
   } as any;
 

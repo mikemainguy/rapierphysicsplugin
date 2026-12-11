@@ -31,6 +31,7 @@ function findBodyForColliderHandle(state: RapierPluginState, handle: number): { 
  * index (thin instances) and shape. With an array of results, hits are sorted
  * nearest first and fill the array; an empty array gets one result per hit.
  * `query.ignoreBody` excludes every collider of that body (all instances).
+ * Bodies added since the last step are found, as in Havok.
  */
 export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, result: PhysicsRaycastResult | Array<PhysicsRaycastResult>, query?: IRaycastQuery): void {
   const results = Array.isArray(result) ? result : [result];
@@ -64,22 +65,37 @@ export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, re
   type Hit = { collider: RAPIER.Collider; toi: number; normal: RAPIER.Vector; featureType: number; featureId: number | undefined };
   const hits: Hit[] = [];
 
-  if (Array.isArray(result) && results.length !== 1) {
+  const all = Array.isArray(result) && results.length !== 1;
+  if (all) {
     state.world.intersectionsWithRay(ray, maxToi, true, (hit) => {
       hits.push({ collider: hit.collider, toi: hit.timeOfImpact, normal: hit.normal, featureType: hit.featureType, featureId: hit.featureId });
       return true;
     }, filterFlags, filterGroups, undefined, undefined, predicate);
-    hits.sort((x, y) => x.toi - y.toi);
-    if (results.length === 0) {
-      for (let i = 0; i < hits.length; i++) {
-        const r = new PhysicsRaycastResult();
-        r.reset(from, to);
-        result.push(r);
-      }
-    }
   } else {
     const hit = state.world.castRayAndGetNormal(ray, maxToi, true, filterFlags, filterGroups, undefined, undefined, predicate);
     if (hit) hits.push({ collider: hit.collider, toi: hit.timeOfImpact, normal: hit.normal, featureType: hit.featureType, featureId: hit.featureId });
+  }
+
+  // Rapier's world only learns of new colliders during a step, so cast at each
+  // collider added since the last one directly, with the same filters. Havok
+  // finds a body as soon as it exists.
+  const found = new Set(hits.map((hit) => hit.collider.handle));
+  for (const collider of state.pendingColliders.values()) {
+    if (found.has(collider.handle)) continue;
+    if (predicate && !predicate(collider)) continue;
+    if (filterFlags !== undefined && collider.isSensor()) continue;
+    if (filterGroups !== undefined && !groupsInteract(filterGroups, collider.collisionGroups())) continue;
+    const hit = collider.castRayAndGetNormal(ray, maxToi, true);
+    if (hit) hits.push({ collider, toi: hit.timeOfImpact, normal: hit.normal, featureType: hit.featureType, featureId: hit.featureId });
+  }
+  hits.sort((x, y) => x.toi - y.toi);
+
+  if (all && results.length === 0) {
+    for (let i = 0; i < hits.length; i++) {
+      const r = new PhysicsRaycastResult();
+      r.reset(from, to);
+      result.push(r);
+    }
   }
 
   for (let i = 0; i < Math.min(hits.length, results.length); i++) {
@@ -99,6 +115,11 @@ export function raycast(state: RapierPluginState, from: Vector3, to: Vector3, re
       r.bodyIndex = instanceIndexOf(state, info.body, hit.collider);
     }
   }
+}
+
+/** Rapier's test for two packed interaction groups (memberships in the high 16 bits, filter in the low). */
+function groupsInteract(a: number, b: number): boolean {
+  return ((a >>> 16) & b & 0xffff) !== 0 && ((b >>> 16) & a & 0xffff) !== 0;
 }
 
 /**
