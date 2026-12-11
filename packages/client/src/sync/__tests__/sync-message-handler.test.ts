@@ -65,7 +65,9 @@ function makeContext() {
     roomId: null,
     clientId: null,
     createResolve: null,
+    createReject: null,
     joinResolve: null,
+    joinReject: null,
   };
   const ctx: MessageHandlerContext = {
     state,
@@ -335,6 +337,25 @@ describe('dispatchBinaryMessage', () => {
       const err = vi.spyOn(console, 'error').mockImplementation(() => {});
       deliver(ctx, { type: MessageType.ERROR, message: 'Room not found' });
       expect(err).toHaveBeenCalledWith('Server error: Room not found');
+    });
+
+    it('ERROR fails a pending join (not logged), and a pending create when no join is waiting', () => {
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const joinReject = vi.fn();
+      const createReject = vi.fn();
+      ctx.state.joinResolve = vi.fn();
+      ctx.state.joinReject = joinReject;
+      ctx.state.createResolve = vi.fn();
+      ctx.state.createReject = createReject;
+      deliver(ctx, { type: MessageType.ERROR, message: 'Room "x" not found' });
+      expect(joinReject).toHaveBeenCalledWith(new Error('Room "x" not found'));
+      expect(ctx.state.joinResolve).toBeNull();
+      expect(ctx.state.joinReject).toBeNull();
+      expect(createReject).not.toHaveBeenCalled();
+      deliver(ctx, { type: MessageType.ERROR, message: 'Room "x" already exists' });
+      expect(createReject).toHaveBeenCalledWith(new Error('Room "x" already exists'));
+      expect(ctx.state.createReject).toBeNull();
+      expect(err).not.toHaveBeenCalled();
     });
   });
 

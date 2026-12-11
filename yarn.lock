@@ -908,6 +908,7 @@ __metadata:
   dependencies:
     "@babylonjs/core": "npm:^8.0.0"
     "@dimforge/rapier3d-compat": "npm:^0.20.0"
+    "@rapierphysicsplugin/server": "npm:1.0.21"
     "@rapierphysicsplugin/shared": "npm:1.0.21"
     typescript: "npm:^5.4.0"
   peerDependencies:
@@ -950,6 +951,8 @@ __metadata:
   dependenciesMeta:
     "@dimforge/rapier3d-simd-compat":
       optional: true
+  bin:
+    rapierphysicsplugin-server: ./dist/bin.js
   languageName: unknown
   linkType: soft
 

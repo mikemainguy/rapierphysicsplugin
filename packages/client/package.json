@@ -35,6 +35,7 @@
   },
   "devDependencies": {
     "@babylonjs/core": "^8.0.0",
+    "@rapierphysicsplugin/server": "1.0.21",
     "typescript": "^5.4.0"
   }
 }

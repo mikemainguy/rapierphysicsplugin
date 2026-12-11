@@ -59,6 +59,24 @@ npm run dev --workspace=packages/demo
 # 5. Open http://localhost:5173 in your browser
 ```
 
+## Running a physics server
+
+Networked clients need a server. You don't need this repository to run one:
+
+```bash
+npx @rapierphysicsplugin/server                    # ws://localhost:8080, room "demo"
+npx @rapierphysicsplugin/server --port 9000 --room demo --room lab --log-level debug
+```
+
+| Option | Default | |
+|--------|---------|---|
+| `-p, --port` | `8080` or `$PORT` | `0` picks a free port |
+| `-r, --room` | `demo` | Repeat for more rooms; clients can only join rooms created here |
+| `-l, --log-level` | `info` or `$LOG_LEVEL` | `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent` |
+| `-b, --backend` | `wasm-simd` or `$PHYSICS_BACKEND` | `wasm-compat`; SIMD falls back to compat if unavailable |
+
+Inside this repository, `yarn workspace @rapierphysicsplugin/demo server` runs the same command and takes the same options. To embed the server in your own Node program, use `PhysicsServer` from `@rapierphysicsplugin/server`.
+
 ## Build
 
 ```bash
@@ -92,7 +110,7 @@ import { PhysicsServer } from '@rapierphysicsplugin/server';
 const server = new PhysicsServer(RAPIER, { logger: pino({ level: 'info' }) });
 ```
 
-Or use the built-in console logger: `createConsoleLogger('debug')`. Levels: `info` for connections and rooms, `debug` for per-body events, `trace` for per-tick and per-collision diagnostics (skipped entirely when disabled). The demo server and the `@rapierphysicsplugin/server` entry point read `LOG_LEVEL` (default `info`).
+Or use the built-in console logger: `createConsoleLogger('debug')`. Levels: `info` for connections and rooms, `debug` for per-body events, `trace` for per-tick and per-collision diagnostics (skipped entirely when disabled). The `npx @rapierphysicsplugin/server` command reads `LOG_LEVEL` (default `info`), or `--log-level`.
 
 ## Mass and materials
 
@@ -210,7 +228,7 @@ Any static host works the same way.
 
 For **Rapier (networked)**, the start screen has a Server and Room field. They default to `ws://localhost:8080` and room `demo`. The last values used are remembered, and a link can fill them in: `https://your-demo.pages.dev/?server=wss://physics.example.com&room=demo`.
 
-A page served over https can only connect to a `wss://` server; `ws://localhost` is the one exception. The physics server listens on plain `ws://`, so to share one, put it behind TLS, for example with a Cloudflare Tunnel or a reverse proxy. `yarn workspace @rapierphysicsplugin/demo server` starts a server with the `demo` room. It has no authentication, so anyone with its URL can join and change the scene.
+A page served over https can only connect to a `wss://` server; `ws://localhost` is the one exception. The physics server listens on plain `ws://`, so to share one, put it behind TLS, for example with a Cloudflare Tunnel or a reverse proxy. `npx @rapierphysicsplugin/server` starts one with the `demo` room (see [Running a physics server](#running-a-physics-server)). It has no authentication, so anyone with its URL can join and change the scene.
 
 ## Architecture
 

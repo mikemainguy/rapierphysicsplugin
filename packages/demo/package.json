@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "build": "echo 'demo: nothing to build'",
-    "server": "npx tsx src/start-server.ts",
+    "server": "rapierphysicsplugin-server",
     "dev": "vite",
     "build:site": "vite build"
   },

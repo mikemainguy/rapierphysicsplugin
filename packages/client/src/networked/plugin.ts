@@ -117,7 +117,13 @@ export class NetworkedRapierPlugin extends RapierPlugin {
       for (const cb of this.stateUpdateCallbacks) cb(state);
     });
 
-    return await this.syncClient.joinRoom(this.config.roomId);
+    try {
+      return await this.syncClient.joinRoom(this.config.roomId);
+    } catch (err) {
+      // Refused (e.g. no such room) or the connection dropped: don't leave the socket open.
+      this.syncClient.disconnect();
+      throw err;
+    }
   }
 
   // --- Body lifecycle overrides ---

@@ -26,3 +26,6 @@ coverage/
 # vrek: keep only the exported log; the database is rebuilt with `vrek import`
 .vrek/*
 !.vrek/log.ndjson
+
+# Cloudflare wrangler scratch files
+.wrangler/

@@ -37,7 +37,7 @@ import type {
   PBRMaterialDefCallback,
   TextureDefCallback,
 } from './sync-callbacks.js';
-import { dispatchBinaryMessage } from './sync-message-handler.js';
+import { dispatchBinaryMessage, rejectPendingRoomRequest } from './sync-message-handler.js';
 import type { SyncClientMutableState } from './sync-message-handler.js';
 
 export class PhysicsSyncClient {
@@ -53,7 +53,9 @@ export class PhysicsSyncClient {
     roomId: null,
     clientId: null,
     createResolve: null,
+    createReject: null,
     joinResolve: null,
+    joinReject: null,
   };
 
   private _bytesSent = 0;
@@ -133,6 +135,7 @@ export class PhysicsSyncClient {
       };
 
       this.ws.onclose = () => {
+        rejectPendingRoomRequest(this.mutableState, new Error('Connection closed before the server answered'));
         this.clockSync.stop();
         this.inputManager.stop();
         this.queries.cleanup();
@@ -154,6 +157,7 @@ export class PhysicsSyncClient {
       }
 
       this.mutableState.createResolve = resolve;
+      this.mutableState.createReject = reject;
 
       this.send({
         type: MessageType.CREATE_ROOM,
@@ -172,6 +176,7 @@ export class PhysicsSyncClient {
       }
 
       this.mutableState.joinResolve = resolve;
+      this.mutableState.joinReject = reject;
 
       this.send({
         type: MessageType.JOIN_ROOM,
@@ -325,6 +330,7 @@ export class PhysicsSyncClient {
   }
 
   disconnect(): void {
+    rejectPendingRoomRequest(this.mutableState, new Error('Disconnected before the server answered'));
     this.clockSync.stop();
     this.inputManager.stop();
     this.reconciler.clear();

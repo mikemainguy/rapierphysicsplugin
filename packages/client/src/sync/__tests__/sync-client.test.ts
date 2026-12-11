@@ -43,7 +43,8 @@ vi.mock('../input-manager.js', () => ({
   InputManager: vi.fn(() => mockInputManager),
 }));
 
-vi.mock('../sync-message-handler.js', () => ({
+vi.mock('../sync-message-handler.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../sync-message-handler.js')>()),
   dispatchBinaryMessage: vi.fn(),
 }));
 

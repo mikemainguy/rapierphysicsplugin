@@ -135,8 +135,11 @@ export async function setUpEngine({ mode, serverUrl, roomId }: EngineSelection, 
       knownIds = new Set(result.snapshot.bodies.map((b) => b.id));
       enginePlugin = networked;
       debugEl.textContent = `Connected to ${serverUrl}, room ${roomId}.`;
-    } catch {
-      return fail(`Failed to connect to ${serverUrl}. Is the server running? Reload to pick another.`);
+    } catch (err) {
+      const refused = err instanceof Error && err.message !== 'WebSocket connection failed';
+      return fail(refused
+        ? `Could not join room "${roomId}" on ${serverUrl}: ${err.message}. Reload to pick another.`
+        : `Could not connect to ${serverUrl}. Is the server running? Reload to pick another.`);
     }
   } else {
     try {

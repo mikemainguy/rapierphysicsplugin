@@ -4,6 +4,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "rapierphysicsplugin-server": "./dist/bin.js"
+  },
   "description": "Server code to run rapier simulation on authoritive server and keep clients synced",
   "keywords": [
     "babylonjs",
@@ -24,7 +27,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "start": "node --loader ts-node/esm src/index.ts"
+    "start": "node dist/bin.js"
   },
   "optionalDependencies": {
     "@dimforge/rapier3d-simd-compat": "^0.20.0"

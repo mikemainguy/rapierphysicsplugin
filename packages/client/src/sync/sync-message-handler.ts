@@ -34,7 +34,28 @@ export interface SyncClientMutableState {
   roomId: string | null;
   clientId: string | null;
   createResolve: (() => void) | null;
+  /** Fails a pending createRoom: the server answered with an error, or the connection closed. */
+  createReject: ((err: Error) => void) | null;
   joinResolve: ((snapshot: RoomSnapshot) => void) | null;
+  /** Fails a pending joinRoom: the server answered with an error, or the connection closed. */
+  joinReject: ((err: Error) => void) | null;
+}
+
+/**
+ * Fails whatever room request is waiting (a join first, then a create).
+ * Returns false if nothing was waiting.
+ */
+export function rejectPendingRoomRequest(state: SyncClientMutableState, err: Error): boolean {
+  const reject = state.joinReject ?? state.createReject ?? null;
+  if (state.joinReject) {
+    state.joinResolve = null;
+    state.joinReject = null;
+  } else if (state.createReject) {
+    state.createResolve = null;
+    state.createReject = null;
+  }
+  reject?.(err);
+  return reject !== null;
 }
 
 export interface MessageHandlerContext {
@@ -101,6 +122,7 @@ function handleServerMessage(message: ServerMessage, ctx: MessageHandlerContext)
     case MessageType.ROOM_CREATED:
       state.createResolve?.();
       state.createResolve = null;
+      state.createReject = null;
       break;
 
     case MessageType.ROOM_JOINED:
@@ -140,6 +162,7 @@ function handleServerMessage(message: ServerMessage, ctx: MessageHandlerContext)
 
       state.joinResolve?.(message.snapshot);
       state.joinResolve = null;
+      state.joinReject = null;
       break;
 
     case MessageType.ROOM_STATE: {
@@ -224,7 +247,8 @@ function handleServerMessage(message: ServerMessage, ctx: MessageHandlerContext)
       break;
 
     case MessageType.ERROR:
-      console.error(`Server error: ${message.message}`);
+      // An answer to a room request fails that request (e.g. 'Room "x" not found'); anything else is logged.
+      if (!rejectPendingRoomRequest(state, new Error(message.message))) console.error(`Server error: ${message.message}`);
       break;
   }
 }
