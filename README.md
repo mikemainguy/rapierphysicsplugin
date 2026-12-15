@@ -284,6 +284,7 @@ Both commands copy the root version into every package, rebuild from nothing, an
 
 ## Release Notes
 
+- [v1.0.25](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_25.md) — Soft limits: a six-DOF limit with a stiffness springs back beyond its range on any linear or angular axis, as in Havok (it was a hard limit)
 - [v1.0.24](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_24.md) — Networked mode: collision filter masks reach the server, and triggers, materials, density and mass changed after a body is sent now do too (new `UPDATE_BODY` message)
 - [v1.0.23](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_23.md) — Shape casts, proximity queries and raycasts answer as Havok does (signed distance, outward normals, just-added bodies found); local shape queries fixed; ids over 255 bytes refused; includes 1.0.22
 - [v1.0.22](https://github.com/mikemainguy/rapierphysicsplugin/blob/main/RELEASE_NOTES_1_0_22.md) — Not published to npm; included in 1.0.23. `npx @rapierphysicsplugin/server`; ANIMATED bodies move at their velocity; angular damping defaults to 0.1 as in Havok and damping syncs to the server; room requests fail instead of hanging; demo server field and static build
