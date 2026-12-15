@@ -305,6 +305,72 @@ describe('limits, motors and friction (Havok semantics)', () => {
   });
 });
 
+/**
+ * Soft limits on a six-DOF joint: free inside [min, max], a spring outside
+ * it. The rig: a 1 kg, 1 m cube (I = 1/6) on a fixed pivot at its centre, no
+ * gravity, every other axis locked, set moving along the soft axis. Havok's
+ * numbers (in the comments) were measured on @babylonjs/havok 1.3.11 with the
+ * same rig in Node.
+ */
+describe('soft limits (Havok numbers in comments)', () => {
+  type Soft = { axis: number; min: number; max: number; stiffness: number; damping: number };
+  /** Runs the rig for `ticks` and samples its coordinate on the soft axis every tick. */
+  function softRig(soft: Soft, speed: number, ticks = 240) {
+    fresh(0);
+    const a = box('a', V(0, 0, 0), false);
+    const b = box('b', V(0, 0, 0));
+    const limits = [AX.LINEAR_X, AX.LINEAR_Y, AX.LINEAR_Z, AX.ANGULAR_X, AX.ANGULAR_Y, AX.ANGULAR_Z].map((axis) =>
+      axis === soft.axis
+        ? { axis, minLimit: soft.min, maxLimit: soft.max, stiffness: soft.stiffness, damping: soft.damping }
+        : { axis, minLimit: 0, maxLimit: 0 });
+    join(a, b, new Physics6DoFConstraint({ pivotA: V(0, 0, 0), pivotB: V(0, 0, 0), axisA: V(1, 0, 0), axisB: V(1, 0, 0), perpAxisA: V(0, 1, 0), perpAxisB: V(0, 1, 0) }, limits, scene));
+    if (soft.axis === AX.LINEAR_X) b.setLinearVelocity(V(speed, 0, 0));
+    else b.setAngularVelocity(V(0, 0, speed));
+    const at: number[] = [];
+    for (let i = 0; i < ticks; i++) {
+      step(1 / 60);
+      at.push(soft.axis === AX.LINEAR_X ? pos(b).x : euler(b).z);
+    }
+    const peak = (from: number, to: number) => Math.max(...at.slice(from, to).map(Math.abs));
+    const firstZero = at.findIndex((v, i) => i > 2 && Math.sign(v) !== Math.sign(at[i - 1]!)) + 1;
+    return { at, peak, firstZero };
+  }
+  const near = (value: number, havok: number, within = 0.05) => {
+    expect(value).toBeGreaterThan(havok * (1 - within));
+    expect(value).toBeLessThan(havok * (1 + within));
+  };
+
+  it('an angular soft limit is a spring outside its range, stiffness in N·m/rad (Havok peak 0.265, zero at tick 25)', () => {
+    const run = softRig({ axis: AX.ANGULAR_Z, min: -0.01, max: 0.01, stiffness: 10, damping: 0 }, 2);
+    near(run.peak(0, 30), 0.265); // 0.01 + 2 / √(10 / (1/6)): a spring of 10 N·m/rad
+    expect(run.firstZero).toBeGreaterThanOrEqual(24);
+    expect(run.firstZero).toBeLessThanOrEqual(27);
+    near(softRig({ axis: AX.ANGULAR_Z, min: -0.01, max: 0.01, stiffness: 40, damping: 0 }, 2).peak(0, 15), 0.138); // stiffer, Havok 0.138
+  });
+
+  it('is free inside its range (Havok: 0.199 at 0.1 s, peak 0.552 for ±0.3)', () => {
+    const run = softRig({ axis: AX.ANGULAR_Z, min: -0.3, max: 0.3, stiffness: 10, damping: 0 }, 2);
+    expect(run.at[5]).toBeCloseTo(0.2, 2); // turning at its own speed, 2 rad/s, untouched
+    near(run.peak(0, 60), 0.552);
+  });
+
+  it('damps in N·m·s/rad (Havok, damping 0.2: first peak 0.237, the fourth 0.111)', () => {
+    const run = softRig({ axis: AX.ANGULAR_Z, min: -0.01, max: 0.01, stiffness: 10, damping: 0.2 }, 2);
+    near(run.peak(0, 30), 0.237);
+    near(run.peak(75, 95), 0.111, 0.15);
+  });
+
+  it('a linear soft limit is a spring in N/m (Havok peak 0.326, and 0.261 with damping 1 N·s/m)', () => {
+    near(softRig({ axis: AX.LINEAR_X, min: -0.01, max: 0.01, stiffness: 10, damping: 0 }, 1).peak(0, 60), 0.326);
+    near(softRig({ axis: AX.LINEAR_X, min: -0.01, max: 0.01, stiffness: 10, damping: 1 }, 1).peak(0, 60), 0.261);
+  });
+
+  it('locks a limit of 0 to 0 even with a stiffness, as Havok does', () => {
+    const run = softRig({ axis: AX.ANGULAR_Z, min: 0, max: 0, stiffness: 10, damping: 0 }, 2, 30);
+    expect(run.peak(0, 30)).toBeLessThan(0.01); // Havok 0.000
+  });
+});
+
 describe('enable, disable and dispose', () => {
   it('a disabled constraint lets go; enabling it again rebuilds it', () => {
     fresh();

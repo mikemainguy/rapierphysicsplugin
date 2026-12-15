@@ -20,7 +20,12 @@
  * Axes not listed are free. A distance limit becomes a Rapier rope joint with
  * the limits on its coupled distance; with a stiffness (Babylon's spring) the
  * limits are soft: free inside [min, max], a spring outside it, updated each
- * step by stepJoints. Everything else is one Rapier generic joint.
+ * step by stepJoints. Everything else is one Rapier generic joint, where a
+ * limited linear or angular axis with a stiffness is soft the same way (as in
+ * Havok; measured on @babylonjs/havok 1.3.11, a 1 kg 1 m cube on a soft
+ * angular Z limit: stiffness and damping are both SI, N·m/rad and N·m·s/rad,
+ * unlike the distance spring's damping). A limit with min = max = 0 is locked
+ * even with a stiffness, as Havok does: a soft hold at a point needs a range.
  *
  * Motors and friction follow what Havok does:
  * - A motor pushes with at most its max force (force or torque); with no max
@@ -34,7 +39,7 @@
  */
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ConstraintDescriptor, ConstraintUpdates, Vec3 } from './types.js';
-import { quatFromBasis } from './math.js';
+import { multiplyQuat, quatFromBasis, rotateInverse } from './math.js';
 
 /** Babylon's PhysicsConstraintAxisLimitMode. */
 export const AxisMode = { FREE: 0, LIMITED: 1, LOCKED: 2 } as const;
@@ -48,7 +53,7 @@ export interface JointAxisSettings {
   mode?: number;
   minLimit?: number;
   maxLimit?: number;
-  /** Soft limit (distance axis only): spring stiffness and damping outside [min, max]. */
+  /** Soft limit: spring stiffness and damping outside [min, max] (any limited axis; see the top of this file). */
   stiffness?: number;
   damping?: number;
   friction?: number;
@@ -169,6 +174,13 @@ const FORCE_BASED = 1;
 interface SoftDistance { min: number; max: number; stiffness: number; damping: number; soft: boolean }
 /** Spring (soft distance) joints per world, updated each step. */
 const softJoints = new WeakMap<RAPIER.World, Map<RAPIER.ImpulseJoint, SoftDistance>>();
+type Quat4 = { x: number; y: number; z: number; w: number };
+/** A generic joint's soft-limited axis: a spring back to [min, max] when it's outside (stiffness, damping SI). */
+interface SoftAxis { axis: number; min: number; max: number; stiffness: number; damping: number; settings: JointAxisSettings }
+/** A generic joint's soft axes, and its frames on each body (to measure where each axis is). */
+interface SoftAxes { axes: SoftAxis[]; f1: Quat4; f2: Quat4; outside: boolean[] }
+const softAxisJoints = new WeakMap<RAPIER.World, Map<RAPIER.ImpulseJoint, SoftAxes>>();
+const isSoft = (s: JointAxisSettings | undefined) => s?.mode === AxisMode.LIMITED && (s.stiffness ?? 0) > 0;
 
 const isDistanceJoint = (axes: JointAxes) => {
   const d = axes.get(DISTANCE_AXIS);
@@ -226,12 +238,24 @@ export function createJoint(
     const f2 = jointFrame(desc.axisB ?? desc.axisA, desc.perpAxisB ?? (desc.axisB ? undefined : desc.perpAxisA));
     joint.setLocalFrame1(a1, new rapier.Quaternion(f1.x, f1.y, f1.z, f1.w));
     joint.setLocalFrame2(a2, new rapier.Quaternion(f2.x, f2.y, f2.z, f2.w));
+    const soft: SoftAxis[] = [];
     for (let axis = 0; axis < 6; axis++) {
       const s = axes.get(axis);
+      if (isSoft(s)) {
+        // No hard limit: stepJoints springs it back when it's outside [min, max].
+        soft.push({ axis, min: s!.minLimit ?? -UNLIMITED, max: s!.maxLimit ?? UNLIMITED, stiffness: s!.stiffness!, damping: s!.damping ?? 0, settings: s! });
+        applyAxisMotor(joint, axis, s!); // inside the range, its own motor or friction
+        continue;
+      }
       if (s?.mode === AxisMode.LIMITED) {
         raw(joint).jointSetLimits(joint.handle, axis, s.minLimit ?? -UNLIMITED, s.maxLimit ?? UNLIMITED);
       }
       if (s) applyAxisMotor(joint, axis, s);
+    }
+    if (soft.length > 0) {
+      let joints = softAxisJoints.get(world);
+      if (!joints) softAxisJoints.set(world, (joints = new Map()));
+      joints.set(joint, { axes: soft, f1, f2, outside: soft.map(() => false) });
     }
   }
 
@@ -265,8 +289,10 @@ export function applyAxisMotor(joint: RAPIER.ImpulseJoint, axis: number, s: Join
  * Whether changing this axis needs the joint rebuilt: modes (which axes are
  * locked) and distance limits are fixed when a Rapier joint is made.
  */
-export function axisChangeNeedsRebuild(axis: number, change: JointAxisSettings): boolean {
-  return change.mode !== undefined || (axis === DISTANCE_AXIS && (change.minLimit !== undefined || change.maxLimit !== undefined || change.stiffness !== undefined || change.damping !== undefined));
+export function axisChangeNeedsRebuild(axis: number, change: JointAxisSettings, effective?: JointAxisSettings): boolean {
+  if (change.mode !== undefined || change.stiffness !== undefined || change.damping !== undefined) return true;
+  if (isSoft(effective) && axis !== DISTANCE_AXIS) return true; // a generic joint's soft axis is set up when it's made
+  return axis === DISTANCE_AXIS && (change.minLimit !== undefined || change.maxLimit !== undefined);
 }
 
 /** Applies a limit or motor change to a built joint (when no rebuild is needed). */
@@ -281,6 +307,7 @@ export function applyAxisChange(joint: RAPIER.ImpulseJoint, axis: number, effect
 /** Removes a joint made by createJoint. */
 export function removeJoint(world: RAPIER.World, joint: RAPIER.ImpulseJoint): void {
   softJoints.get(world)?.delete(joint);
+  softAxisJoints.get(world)?.delete(joint);
   world.removeImpulseJoint(joint, true);
 }
 
@@ -290,6 +317,7 @@ export function removeJoint(world: RAPIER.World, joint: RAPIER.ImpulseJoint): vo
  * rods are pushed back out when shorter than their length.
  */
 export function stepJoints(world: RAPIER.World): void {
+  stepSoftAxes(world);
   const soft = softJoints.get(world);
   if (!soft || soft.size === 0) return;
   for (const [joint, s] of soft) {
@@ -307,6 +335,56 @@ export function stepJoints(world: RAPIER.World): void {
       r.jointSetMotorMaxForce(joint.handle, 0, 0);
     }
   }
+}
+
+/**
+ * Before each world.step: each soft axis of a generic joint, measured in
+ * body A's joint frame, gets a spring (force-based: SI stiffness and damping)
+ * to the limit it's past; inside [min, max], the axis's own motor or friction
+ * (a spring outside the range replaces it there).
+ */
+function stepSoftAxes(world: RAPIER.World): void {
+  const joints = softAxisJoints.get(world);
+  if (!joints || joints.size === 0) return;
+  for (const [joint, s] of joints) {
+    if (!joint.isValid()) {
+      joints.delete(joint);
+      continue;
+    }
+    const at = jointCoordinates(joint, s.f1, s.f2);
+    const r = raw(joint);
+    s.axes.forEach((a, i) => {
+      const v = at[a.axis]!;
+      const outside = v > a.max || v < a.min;
+      if (outside) {
+        r.jointConfigureMotorModel(joint.handle, a.axis, FORCE_BASED);
+        r.jointConfigureMotor(joint.handle, a.axis, v > a.max ? a.max : a.min, 0, a.stiffness, a.damping);
+        r.jointSetMotorMaxForce(joint.handle, a.axis, UNLIMITED);
+      } else if (s.outside[i]) {
+        applyAxisMotor(joint, a.axis, a.settings); // back inside: its own motor or friction again
+      }
+      s.outside[i] = outside;
+    });
+  }
+}
+
+/**
+ * Where a generic joint is on its six axes: body B's anchor from body A's,
+ * along A's joint frame (linear X Y Z), and B's frame turned from A's
+ * (angular X Y Z, each 2·asin of that part of the relative rotation, as
+ * Rapier measures it for its motors).
+ */
+export function jointCoordinates(joint: RAPIER.ImpulseJoint, f1: Quat4, f2: Quat4): number[] {
+  const b1 = joint.body1(), b2 = joint.body2();
+  const q1 = multiplyQuat(b1.rotation(), f1);
+  const q2 = multiplyQuat(b2.rotation(), f2);
+  const p1 = worldPoint(b1, joint.anchor1());
+  const p2 = worldPoint(b2, joint.anchor2());
+  const d = rotateInverse(q1, { x: p2.x - p1.x, y: p2.y - p1.y, z: p2.z - p1.z });
+  let rel = multiplyQuat({ x: -q1.x, y: -q1.y, z: -q1.z, w: q1.w }, q2);
+  if (rel.w < 0) rel = { x: -rel.x, y: -rel.y, z: -rel.z, w: -rel.w };
+  const angle = (v: number) => 2 * Math.asin(Math.max(-1, Math.min(1, v)));
+  return [d.x, d.y, d.z, angle(rel.x), angle(rel.y), angle(rel.z)];
 }
 
 function worldPoint(rb: RAPIER.RigidBody, local: Vec3): Vec3 {
@@ -361,7 +439,10 @@ export class ManagedJoint {
   private removeJoint(): void {
     if (this.joint) {
       if (this.joint.isValid()) removeJoint(this.world, this.joint);
-      else softJoints.get(this.world)?.delete(this.joint);
+      else {
+        softJoints.get(this.world)?.delete(this.joint);
+        softAxisJoints.get(this.world)?.delete(this.joint);
+      }
     }
     this.joint = null;
   }
@@ -384,8 +465,9 @@ export class ManagedJoint {
     for (const [k, v] of Object.entries(change)) if (v !== undefined) (current as Record<string, unknown>)[k] = v;
     this.overrides.set(axis, current);
     if (!this.joint?.isValid()) return;
-    if (axisChangeNeedsRebuild(axis, change)) this.build();
-    else applyAxisChange(this.joint, axis, effectiveJointAxes(this.descriptor, this.overrides).get(axis) ?? {});
+    const effective = effectiveJointAxes(this.descriptor, this.overrides).get(axis) ?? {};
+    if (axisChangeNeedsRebuild(axis, change, effective)) this.build();
+    else applyAxisChange(this.joint, axis, effective);
   }
 
   /** Applies a networked constraint update. */

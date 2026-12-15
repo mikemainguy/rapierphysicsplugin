@@ -211,7 +211,7 @@ Constraints behave as they do in Babylon's Havok plugin: same axes, same frame, 
 | Prismatic | `PrismaticConstraint` | Sliding along the axis only |
 | Distance | `DistanceConstraint` | A rigid rod: the pivots stay exactly this far apart, neither closer nor further |
 | Lock | `LockConstraint` | Nothing: a rigid weld |
-| 6-DOF | `Physics6DoFConstraint` | Per axis: limits `(0, 0)` lock it, other limits limit it, axes not listed are free |
+| 6-DOF | `Physics6DoFConstraint` | Per axis: limits `(0, 0)` lock it, other limits limit it (softly, with a `stiffness`), axes not listed are free |
 | Spring | `SpringConstraint` | Free between `minDistance` and `maxDistance`, a spring outside them |
 
 The joint frame follows Babylon: X is `axisA`/`axisB`, Y is `perpAxisA`/`perpAxisB` (by default a vector normal to the axis, picked the same way Babylon picks it). `ANGULAR_X` is rotation about the axis and `LINEAR_X` is sliding along it.
@@ -253,6 +253,24 @@ Any axis of any constraint can be changed at runtime. Changing an axis between f
 ### Springs
 
 `SpringConstraint(pivotA, pivotB, axisA, axisB, minDistance, maxDistance, stiffness, damping, scene)` pulls with `stiffness` newtons per metre beyond `maxDistance` and pushes back inside `minDistance`; between the two the bodies move freely. A `Physics6DoFConstraint` limit on `LINEAR_DISTANCE` with `stiffness` and `damping` does the same. Havok's damping is about 14.5 times stronger than its number suggests, so this plugin scales `damping` the same way and a spring settles as it does under Havok.
+
+### Soft Limits
+
+A `Physics6DoFConstraint` limit with a `stiffness` is soft, on any linear or angular axis: the axis moves freely between `minLimit` and `maxLimit` and is pulled back by a spring beyond them. As in Havok, both numbers are plain SI: `stiffness` in N/m (linear) or N·m/rad (angular), `damping` in N·s/m or N·m·s/rad. Unlike the distance spring, there's no 14.5× damping scale.
+
+```ts
+// A grip that holds a body as it was attached, but gives a little: free within ±0.05 rad, a spring beyond.
+new Physics6DoFConstraint({ pivotA, pivotB, axisA, axisB, perpAxisA, perpAxisB }, [
+  { axis: PhysicsConstraintAxis.LINEAR_X, minLimit: 0, maxLimit: 0 },
+  { axis: PhysicsConstraintAxis.LINEAR_Y, minLimit: 0, maxLimit: 0 },
+  { axis: PhysicsConstraintAxis.LINEAR_Z, minLimit: 0, maxLimit: 0 },
+  { axis: PhysicsConstraintAxis.ANGULAR_X, minLimit: -0.05, maxLimit: 0.05, stiffness: 2, damping: 0.1 },
+  { axis: PhysicsConstraintAxis.ANGULAR_Y, minLimit: -0.05, maxLimit: 0.05, stiffness: 2, damping: 0.1 },
+  { axis: PhysicsConstraintAxis.ANGULAR_Z, minLimit: -0.05, maxLimit: 0.05, stiffness: 2, damping: 0.1 },
+], scene);
+```
+
+A limit of `(0, 0)` stays locked even with a stiffness, as it does in Havok. To spring around a single angle, give it a small range. Inside the range, the axis's own motor or friction works as usual. Beyond it, the spring takes over. Before 1.0.25 these limits were hard.
 
 ### Enable/Disable
 
